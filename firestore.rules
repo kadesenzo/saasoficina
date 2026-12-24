@@ -1,0 +1,202 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global default deny — all legacy paths (/workshops, /workshop_collections) are locked out.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isAuthenticated() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isVerifiedUser() {
+      return isAuthenticated()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() > 0
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string
+        && slug.size() >= 2
+        && slug.size() <= 80
+        && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is string && ts.size() > 0 && ts.size() <= 64;
+    }
+
+    function isBootstrappedPlatformAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'automecanicakaen@gmail.com';
+    }
+
+    function isPlatformAdmin() {
+      return isBootstrappedPlatformAdmin()
+        || (
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/platform_admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/platform_admins/$(request.auth.uid)).data.active == true
+        );
+    }
+
+    function isValidOrgRole(role) {
+      return role in ['Dono', 'Gerente', 'Recepção', 'Mecânico', 'Estoque', 'Funcionário'];
+    }
+
+    function isOrgMember(orgId) {
+      return isVerifiedUser()
+        && isValidId(orgId)
+        && exists(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.active == true;
+    }
+
+    function isOrgAdmin(orgId) {
+      return isOrgMember(orgId)
+        && get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.role in ['Dono', 'Gerente'];
+    }
+
+    function isValidPlatformAdminDoc(uid, data) {
+      return data is map
+        && data.keys().hasAll(['uid', 'email', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'active', 'updatedAt'])
+        && data.uid == uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('name' in data) || (data.name is string && data.name.size() <= 120))
+        && data.active is bool
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrganizationDoc(orgId, data) {
+      return data is map
+        && data.keys().hasAll(['id', 'slug', 'displayName', 'status', 'planCode', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'slug', 'displayName', 'status', 'planCode', 'enabledModules', 'updatedAt'])
+        && data.id == orgId
+        && isValidSlug(data.slug)
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120
+        && data.status in ['TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED']
+        && data.planCode in ['founders', 'start', 'pro', 'business']
+        && (!('enabledModules' in data) || (data.enabledModules is list && data.enabledModules.size() <= 40))
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrgSettingsDoc(orgId, data) {
+      return data is map
+        && data.keys().hasAll(['organizationId', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly([
+          'organizationId', 'displayName', 'legalName', 'tradeName', 'cnpj', 'ie', 'im',
+          'address', 'cityState', 'phone', 'email', 'responsibleName', 'logoUrl',
+          'primaryColor', 'secondaryColor', 'documentHeader', 'documentFooter',
+          'osPrefix', 'nextOsNumber', 'updatedAt'
+        ])
+        && data.organizationId == orgId
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120
+        && (!('primaryColor' in data) || (data.primaryColor is string && data.primaryColor.size() <= 16))
+        && (!('secondaryColor' in data) || (data.secondaryColor is string && data.secondaryColor.size() <= 16))
+        && (!('cnpj' in data) || (data.cnpj is string && data.cnpj.size() <= 32))
+        && (!('nextOsNumber' in data) || (data.nextOsNumber is int && data.nextOsNumber >= 1))
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrgMemberDoc(orgId, uid, data) {
+      return data is map
+        && data.keys().hasAll(['uid', 'organizationId', 'role', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'organizationId', 'role', 'active', 'displayName', 'email', 'updatedAt'])
+        && data.uid == uid
+        && data.organizationId == orgId
+        && isValidOrgRole(data.role)
+        && data.active is bool
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrgCollectionDoc(orgId, collectionKey, data) {
+      return data is map
+        && data.keys().hasAll(['organizationId', 'key', 'data', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['organizationId', 'key', 'data', 'updatedAt', 'updatedBy'])
+        && data.organizationId == orgId
+        && data.key == collectionKey
+        && isValidTimestamp(data.updatedAt)
+        && data.updatedBy == request.auth.uid;
+    }
+
+    // Platform administrator registry
+    match /platform_admins/{uid} {
+      allow get: if isValidId(uid) && ((isVerifiedUser() && request.auth.uid == uid) || isPlatformAdmin());
+      allow list: if isPlatformAdmin();
+      allow create, update: if isValidId(uid)
+        && isPlatformAdmin()
+        && isValidPlatformAdminDoc(uid, request.resource.data);
+      allow delete: if isValidId(uid) && isBootstrappedPlatformAdmin();
+    }
+
+    // Multi-tenant workshop organizations
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && (isOrgMember(orgId) || isPlatformAdmin());
+      allow list: if isPlatformAdmin();
+      allow create, update: if isValidId(orgId)
+        && isPlatformAdmin()
+        && isValidOrganizationDoc(orgId, request.resource.data);
+      allow delete: if false;
+
+      // White-label settings profile
+      match /settings/profile {
+        allow get: if isValidId(orgId) && (isOrgMember(orgId) || isPlatformAdmin());
+        allow create, update: if isValidId(orgId)
+          && (isOrgAdmin(orgId) || isPlatformAdmin())
+          && isValidOrgSettingsDoc(orgId, request.resource.data);
+        allow delete: if false;
+      }
+
+      // Membership & RBAC per organization
+      match /members/{uid} {
+        allow get: if isValidId(orgId)
+          && isValidId(uid)
+          && ((isVerifiedUser() && request.auth.uid == uid) || isOrgAdmin(orgId) || isPlatformAdmin());
+        allow list: if isValidId(orgId) && (isOrgAdmin(orgId) || isPlatformAdmin());
+        allow create: if isValidId(orgId)
+          && isValidId(uid)
+          && (isOrgAdmin(orgId) || isPlatformAdmin())
+          && isValidOrgMemberDoc(orgId, uid, request.resource.data);
+        allow update: if isValidId(orgId)
+          && isValidId(uid)
+          && (isOrgAdmin(orgId) || isPlatformAdmin())
+          && isValidOrgMemberDoc(orgId, uid, request.resource.data)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.organizationId == resource.data.organizationId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'active', 'displayName', 'email', 'updatedAt']);
+        allow delete: if isValidId(orgId)
+          && isValidId(uid)
+          && (isOrgAdmin(orgId) || isPlatformAdmin());
+      }
+
+      // Tenant-isolated operational collection mirrors
+      match /collections/{collectionKey} {
+        allow get, list: if isValidId(orgId)
+          && (isOrgMember(orgId) || isPlatformAdmin());
+        allow create, update: if isValidId(orgId)
+          && isValidId(collectionKey)
+          && (isOrgMember(orgId) || isPlatformAdmin())
+          && isValidOrgCollectionDoc(orgId, collectionKey, request.resource.data);
+        allow delete: if isValidId(orgId)
+          && isValidId(collectionKey)
+          && (isOrgAdmin(orgId) || isPlatformAdmin());
+      }
+    }
+
+    // Read-only startup connectivity check
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+    }
+  }
+}

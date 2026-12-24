@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "PlatformAdmin": {
+      "title": "PlatformAdmin",
+      "description": "AUREVON Technology platform administrator authorization record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["uid", "email", "active", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Independent tenant workshop record managed by AUREVON Auto.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["TRIAL", "ACTIVE", "PAST_DUE", "SUSPENDED"]
+        },
+        "planCode": {
+          "type": "string",
+          "enum": ["founders", "start", "pro", "business"]
+        },
+        "enabledModules": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "slug", "displayName", "status", "planCode", "updatedAt"]
+    },
+    "OrganizationSettings": {
+      "title": "OrganizationSettings",
+      "description": "White-label branding and operational profile for a single workshop.",
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "primaryColor": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "secondaryColor": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "cnpj": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["organizationId", "displayName", "updatedAt"]
+    },
+    "OrganizationMember": {
+      "title": "OrganizationMember",
+      "description": "Maps a verified Firebase Auth user to a workshop organization and role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Dono", "Gerente", "Recepção", "Mecânico", "Estoque", "Funcionário"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["uid", "organizationId", "role", "active", "updatedAt"]
+    },
+    "OrganizationCollection": {
+      "title": "OrganizationCollection",
+      "description": "Tenant-isolated collection mirror document scoped under /organizations/{orgId}/collections/{collectionKey}.",
+      "type": "object",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "data": {
+          "description": "Serialized array or object payload belonging exclusively to organizationId."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": ["organizationId", "key", "data", "updatedAt", "updatedBy"]
+    },
+    "ConnectionTest": {
+      "title": "ConnectionTest",
+      "description": "Connectivity probe document.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/platform_admins/{uid}": {
+      "schema": { "$ref": "#/entities/PlatformAdmin" },
+      "description": "Platform administrator authorization registry."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Multi-tenant workshop organization root document."
+    },
+    "/organizations/{orgId}/settings/profile": {
+      "schema": { "$ref": "#/entities/OrganizationSettings" },
+      "description": "White-label branding and operational configuration for the organization."
+    },
+    "/organizations/{orgId}/members/{uid}": {
+      "schema": { "$ref": "#/entities/OrganizationMember" },
+      "description": "Tenant membership and role assignment per authenticated Firebase Auth UID."
+    },
+    "/organizations/{orgId}/collections/{collectionKey}": {
+      "schema": { "$ref": "#/entities/OrganizationCollection" },
+      "description": "Strictly tenant-isolated collection mirror documents."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionTest" },
+      "description": "Read-only connectivity probe document."
+    }
+  }
+}

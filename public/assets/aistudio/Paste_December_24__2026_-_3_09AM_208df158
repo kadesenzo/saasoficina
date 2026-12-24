@@ -1,0 +1,1000 @@
+MANO. Agora você está pensando em transformar o sistema da oficina em um **produto de tecnologia escalável da AUREVON**, e não simplesmente vender sistemas individuais para oficinas.
+
+E vou te falar: essa estratégia pode mudar bastante o modelo de negócio da AUREVON Technology.
+
+O que vamos construir é um **SaaS de gestão para oficinas mecânicas**, com uma única plataforma central, mas completamente configurável para cada empresa.
+
+A ideia é simples:
+
+- AUREVON desenvolve e mantém um único sistema.
+- Cada oficina cria sua própria conta e recebe seu ambiente independente.
+- Cada empresa cadastra seus dados, CNPJ, logotipo, endereço, funcionários e configurações.
+- O sistema adapta a experiência para aquela oficina.
+- Nós conseguimos atender 10, 50, 100 ou mais oficinas sem precisar desenvolver um sistema do zero para cada cliente.
+
+Vou estruturar isso como um projeto empresarial e técnico.
+
+# **1. O conceito: AUREVON Oficina SaaS**
+
+[Controle Automotivo — Sistema completo para oficinas mecânicas](https://images.openai.com/static-rsc-4/oA9sv0NbIaPlqTu3v_7NnWDC9nxkPMob1ia2ZSxpUtu0hOK5n6VJWk8pgGp3thRjhccBH6ZllJVL68wBMqvqoHbmMoZWKb2FQFL6KuJ4KknUGjWoqzy7iGNVbu8OmsYF6BYNnFMX2JZzOHtzgDnFGKXnf9D89ilLdhYnxG-iAzM?purpose=inline)
+
+[controleautomotivo.com.br](https://controleautomotivo.com.br/?utm_source=chatgpt.com)
+
+# **AUREVON WORKSHOP**
+
+Produto SaaS da AUREVON Technology
+
+**Gestão inteligente para oficinas.**
+
+Uma plataforma única, personalizável e independente para cada oficina.
+
+Imagine três clientes:
+
+[Unsupported client – Canva](https://images.openai.com/static-rsc-4/GKd4Vk9jC9MafT3mjTiIZmWuzC3vwT07vMO3QVr-b8zfh1thjvzAuAF69Kw6SaeIlmwcATcpoW7-z3t6xILkzgl8iRxwcuPcDHTuCD6MZjZQMXANGuYuaSnnmY4iBG9CMDMq8mRdfbQZTCAbSbpNMjPCXoyG6N3G0FkqJuzokmI?purpose=inline)
+
+**KAEN Auto Mecânica**
+
+Registro – SP
+
+Ambiente próprio
+
+[Auto center logo template eps vector | UIDownload](https://images.openai.com/static-rsc-4/Ow3C8S_EumraMbZt72DJUt4Wqh-lvkhoh8SmwoFny4daeClJfU60K6RRbESs7pFz26neEbW-8SoZQhywZkXxXhuvfeQJy1JaGNZxZ3RyPdWGAgNAVTRam3cRPViBm8Zg3urCSeaaEcbrzI-FuKuzw4dwyJk7jsG4yDe-EAxzYUg?purpose=inline)
+
+**Oficina Cliente B**
+
+Outra cidade
+
+Ambiente próprio
+
+[Client non supportato - Canva](https://images.openai.com/static-rsc-4/sHePZeN8tAlMnzxuQkGqhYN1uxuxtMavT3mEOKQQhKJxu4qTn3odu0L82rvlDvzdxVrUOiOsSo2nWGHeUguaQ45nwNU-r5Hj1StnyRMRP7K3ZtZ9HLjeftgszyY66rf3DBAaiJq8gQcdoBNHhLpkBmbd_trfXSltiTIICnjFKo8?purpose=inline)
+
+**Oficina Cliente C**
+
+Outra cidade
+
+Ambiente próprio
+
+Os três clientes utilizam o mesmo código e a mesma plataforma.
+
+Mas nenhum enxerga as informações do outro.
+
+Isso é chamado de arquitetura **multi-tenant (multitenancy)**.
+
+É o coração do nosso projeto.
+
+# **2. Como vai funcionar na prática**
+
+Precisamos de dois ambientes principais.
+
+## **A. Painel administrativo da AUREVON**
+
+Esse painel será exclusivo da nossa equipe.
+
+É nele que vamos administrar o SaaS inteiro.
+
+[AI Legal Platform - SaaS For Law Firms | Codester](https://images.openai.com/static-rsc-4/zZC_3pafEGf5w5lj0cA2L4pneL5ZQNF58cp3fE-hHip1azBQlu2J8YjNndL-QGac7YsYBYPEwLZekHUoadqMQuj4ty3j0cHQ48qLlsZ9Ui9c8d4NDBnuqMJRFup-RRmVL7IRG_ymfzui2PZNG5WazTgYI6q87TlMZe5d5gOjh-8?purpose=inline)
+
+[codester.com](https://www.codester.com/items/64131/ai-legal-platform-saas-for-law-firms?utm_source=chatgpt.com)
+
+Teremos:
+
+- Cadastro de novas oficinas.
+- Ativação e desativação de contas.
+- Controle dos planos.
+- Controle de pagamentos.
+- Gerenciamento de clientes.
+- Acompanhamento de utilização.
+- Configuração de módulos.
+- Controle de suporte.
+- Histórico de alterações.
+- Indicadores financeiros do SaaS.
+
+**A função mais importante: cadastrar uma nova oficina.**
+
+Quando fecharmos com um cliente, entramos no painel AUREVON e clicamos em:
+
+`+ CADASTRAR NOVA OFICINA`
+
+Abrirá um formulário de implantação.
+
+## **B. Cadastro e personalização da oficina**
+
+Aqui está o diferencial que você imaginou.
+
+Não vamos simplesmente entregar um sistema genérico.
+
+Vamos configurar o sistema para a identidade e a operação de cada empresa.
+
+[Onboarding Form, SaaS Platform by Octet Design Studio on Dribbble](https://images.openai.com/static-rsc-4/loMDO5xKbtsToU-wwEOMwnLwEROgcOB-_KyTE-lVqDaTvZL_c1-wrgMXV0ZmmthoejCEaZwUW8vqIXwoWBMH_J8TWTqadfrCEvAO1tFvZdAgw5bVvEm1x2TNRlwDu7haY5k6Ax2SwhD_ck0E-F-b-dXj5XndwbpsGFajbK5FWUo?purpose=inline)
+
+[dribbble.com](https://dribbble.com/shots/22963534-Onboarding-Form-SaaS-Platform?utm_source=chatgpt.com)
+
+Cada oficina terá um cadastro próprio.
+
+**Dados empresariais:**
+
+| Campo              | Informação                |
+| ------------------ | ------------------------- |
+| Razão social       | Nome registrado           |
+| Nome fantasia      | Nome da oficina           |
+| CNPJ               | Identificação empresarial |
+| Inscrição estadual | Quando aplicável          |
+| Telefone           | Contato                   |
+| WhatsApp           | Atendimento               |
+| E-mail             | Contato empresarial       |
+| Endereço           | Rua, número, cidade e CEP |
+| Logotipo           | Identidade visual         |
+| Responsável        | Proprietário/gestor       |
+
+Também teremos configurações operacionais:
+
+- Horário de funcionamento.
+- Tipos de serviços realizados.
+- Categorias de veículos.
+- Formas de pagamento aceitas.
+- Funcionários.
+- Cargos e permissões.
+- Numeração das ordens de serviço.
+- Configurações de estoque.
+- Preferências de impressão.
+- Dados exibidos nos documentos.
+
+Assim, cada oficina terá uma experiência própria.
+
+**Importante:** cadastrar o CNPJ e os dados empresariais não significa que o sistema automaticamente estará autorizado a emitir nota fiscal. Isso será um módulo de integração fiscal separado, com requisitos próprios.
+
+# **3. O que cada oficina terá dentro do sistema**
+
+A plataforma precisa ser completa. Não queremos um simples cadastro de clientes e ordens de serviço.
+
+Queremos um sistema que ajude a oficina a administrar o negócio inteiro.
+
+[MotoTrust — Garage Maintenance Dashboard & Vehicle Service Booking | Tamil Nadu](https://images.openai.com/static-rsc-4/CWgPE1tIcfALl9ACTUQEp_wwkFZN3KIbz2MzUmlWVPAAVlWBa9-S0-ENaV5jfs-EcidFldUPOZ_gwitkvVlms_uhc51Kq4AP5-3EJlWG2Zpbt8izOtXmwO3V3wWu9xluMe0uyKHZF7qBiuWeprBrc9I-wIKY1HUeRWrAq_LigZ8?purpose=inline)
+
+**1. Dashboard**
+
+Visão geral da oficina, faturamento, serviços em andamento, serviços concluídos, pendências e indicadores.
+
+[App Login - shopvox](https://images.openai.com/static-rsc-4/cSg7SYeWZLhBxU5aL3U2KLtF9SaF5UPdTywL0HrknEVFzoFAbYNmexOLVgKUhgaENNNKgf5QPvl4I44QvudSmt-zd7D0jV78G21wAkw3SFuPjluUxlML0_Jbrg_xMcaueElJY7dH97J5hkhaRoH_qjhBYnj2AMnB5GnNFhh5CUk?purpose=inline)
+
+**2. Clientes**
+
+Cadastro de pessoas e empresas, contatos, histórico de atendimento e veículos vinculados.
+
+[Autorox Pricing & Reviews 2025 | Techjockey.com](https://images.openai.com/static-rsc-4/HgqK8OO7bnUUE712howdEUZUo8ryWyOXbqsrfj67ob_hHqQaugKM-puci_VkUEtpCMsuLF-ys-W7DTieV22-eIgkWXMkL3XtAQguFfGOZbbd9zrwrvwsVFxMOriEXeRAtjSwG-3Is4kb75SsHw4yVIaUDh39KVVN-OmDNygHiC4?purpose=inline)
+
+**3. Veículos**
+
+Placa, marca, modelo, ano, quilometragem, proprietário, histórico de manutenções e observações.
+
+[Shopmonkey Dark Mode | Sleek, Modern, and Built for Shop Life | Shopmonkey](https://images.openai.com/static-rsc-4/Wc9uVUXXRhKOA8fYtrn8NTJCkqaCXp1hzyfVPncA4whahCqO_d2_AhU44Y8Ifz4iw_FDdpMX-B98d0MWTiiJ1YJESnGcsEZCjGoLlZf9RysKdS6ghO4tjBxfjpbdV-mqUYo8y54PHrc3JykdaDLcfLKEUGf-KLOYrThoMZjUJno?purpose=inline)
+
+**4. Ordens de serviço (OS)**
+
+Abertura, diagnóstico, serviços, peças, mão de obra, orçamento, aprovação, fotos, execução e entrega.
+
+[Revolutionize Your Garage Operations with Addenda, an AI-powered SaaS platform](https://images.openai.com/static-rsc-4/p4Brv-sjzIxDwrB5sTf2ItIMObicP1dgBwxyShmszJ38LWE73JAM1BDFS8su3LuMCfKugFj9voXuHlHNRuzNv6SRsIagPTVYEdF1R4xy53Hc71sjGu1U0oOhpuWi-1dOdQg5wh4QdOnaoivLPz9U-lGmGxGK6QvAqZ66lBkmNQU?purpose=inline)
+
+**5. Estoque**
+
+Peças, quantidades, fornecedores, entradas, saídas, custos, alertas e movimentações.
+
+[Amerika'da ki Şirketler İçin Muhasebe Yazılımları | Startupsole](https://images.openai.com/static-rsc-4/w_PA-Q1Pgw7YiIr9vvawogv0INd9S4yJ0PPuy3uENtLJFFBYM7GiYy0jNKXYmkeB2I23uF6SLLtwzgHeB1kZH0ZUQoyAatN66PGhutXC2gSTzCCjXvd6tAZqwjunv310cEKpY82Y2_V91ARjzt7ueOOp4AWAW1OmFM81HeXGNXU?purpose=inline)
+
+**6. Financeiro**
+
+Contas a pagar, receber, despesas, receitas, fluxo de caixa, pagamentos e relatórios.
+
+[Garage Management App | WERK8](https://images.openai.com/static-rsc-4/tYPGJLn2U1KryK31-iI1eAn3sU3JKSWCNRLKqVAVJhehe0jBXnOcJ1OUGOSkWg96rWoPnlMSPhvrcnA58IVsNgL2yT8w02J3DvjeSrbD7Zkjqb_abjPBXU_4UxPBAJXc59a3NxInfnKRkiEGMi-tK7wbAYAFDw0CvXoBGKF0Two?purpose=inline)
+
+**7. Funcionários**
+
+Usuários, cargos, permissões, responsáveis por OS e produtividade.
+
+[Portal de Clientes - Seguimiento de Servicios | Mecanica MX](https://images.openai.com/static-rsc-4/wGREn9iEssI4PmtNEsYfYn_tEYECLk6QtBXyoLiHhN82JYWBorHjAjSoKpEG4gFtksc-biZ2oQsLjg9KV8TKBAgczoAn4kpkGCIRvc_BJ9As7YfoxsG3UmR50nOsIQqKI0-LldmJU_h-uNewT4LLC1hbNqQUuyYsE_ij4MpwSUw?purpose=inline)
+
+**8. Área do cliente**
+
+Consulta de andamento do serviço, orçamento, aprovação e histórico, com acesso seguro.
+
+Outros módulos que podemos acrescentar:
+
+- Relatórios gerenciais.
+- Garantias.
+- Histórico completo dos veículos.
+- Checklist de entrada e saída.
+- Fotos e anexos.
+- Cadastro de fornecedores.
+- Compras.
+- Agendamentos.
+- Impressão de OS e orçamentos.
+- Notificações.
+- Auditoria de operações.
+
+## **4. Personalização profunda: nosso grande diferencial**
+
+Aqui é onde quero expandir sua ideia.
+
+Não vamos fazer uma versão diferente do código para cada cliente.
+
+Vamos construir um sistema que muda conforme as configurações cadastradas.
+
+Exemplo:
+
+Uma oficina trabalha com carros, outra trabalha com motos e outra trabalha com veículos pesados.
+
+O sistema deve permitir configurar os tipos de veículos e serviços utilizados por cada empresa.
+
+Outro exemplo:
+
+- Oficina A quer controlar estoque.
+- Oficina B não utiliza estoque.
+- Oficina C quer controlar estoque e fornecedores.
+
+Os módulos poderão ser ativados conforme o plano ou a configuração autorizada.
+
+### **Personalizações possíveis**
+
+| Personalização     | Como funcionará                   |
+| ------------------ | --------------------------------- |
+| Logotipo           | Cada oficina utiliza sua marca    |
+| Cores              | Identidade visual própria         |
+| Nome do sistema    | Nome da oficina no ambiente       |
+| Dados empresariais | CNPJ, endereço e contatos         |
+| Documentos         | Cabeçalho e rodapé personalizados |
+| OS                 | Campos e numeração configuráveis  |
+| Serviços           | Categorias próprias               |
+| Veículos           | Tipos e campos configuráveis      |
+| Usuários           | Permissões individuais            |
+| Módulos            | Ativação conforme plano           |
+
+Atenção a um detalhe técnico: personalização não pode permitir que o cliente altere livremente a lógica interna ou o código. Ele configura opções permitidas pela plataforma.
+
+Isso mantém nosso sistema organizado e fácil de atualizar.
+
+# **5. O modelo comercial: primeiros clientes sem mensalidade**
+
+Essa parte é muito interessante para conquistar mercado.
+
+Minha sugestão é criar o programa:
+
+Programa de lançamento
+
+# **AUREVON FOUNDERS**
+
+**Oficinas fundadoras da plataforma**
+
+As primeiras empresas que entrarem terão condições especiais em troca de participação no processo de validação e evolução do produto.
+
+**Benefícios propostos**
+
+- Isenção da mensalidade durante o período acordado.
+- Implantação facilitada.
+- Configuração personalizada.
+- Treinamento inicial.
+- Canal prioritário de suporte.
+- Participação no desenvolvimento de melhorias.
+- Condição comercial especial após o lançamento.
+
+Eu faria assim:
+
+| Grupo                | Condição comercial sugerida |
+| -------------------- | --------------------------- |
+| 3 primeiras oficinas | 12 meses gratuitos          |
+| Próximas 7 oficinas  | 6 meses gratuitos           |
+| Clientes seguintes   | Plano comercial normal      |
+
+Essas quantidades são uma proposta inicial, não uma promessa já definida.
+
+**Por que não dar gratuidade para sempre?**
+
+Porque teremos despesas com hospedagem, banco de dados, armazenamento, suporte, manutenção e desenvolvimento.
+
+Podemos até negociar condições vitalícias especiais, mas somente com limites e regras muito claros.
+
+O importante é não confundir cliente gratuito com cliente sem valor. Os primeiros clientes serão nossos parceiros de validação.
+
+### **Como ganhar dinheiro depois**
+
+Nossa referência comercial anterior era:
+
+- Implantação: R$ 420.
+- Mensalidade: R$ 139.
+- Infraestrutura estimada inicialmente: R$ 150/mês.
+
+Podemos usar isso como referência inicial, mas o preço final precisa considerar os custos reais por oficina e o suporte.
+
+Veja o potencial da mensalidade:
+
+Receita bruta recorrente hipotética, com mensalidade de R$ 139 por oficina pagante.
+
+R$ 0R$ 7,000R$ 14,000R$ 21,000R$ 28,000102550100200
+
+Isso é faturamento bruto, não lucro. Ainda precisamos descontar impostos, infraestrutura, suporte, taxas e demais despesas.
+
+# **6. Arquitetura técnica: como vamos construir**
+
+Aqui precisamos tomar uma decisão muito importante: **não criar um projeto separado para cada oficina.**
+
+Vamos transformar o sistema existente em uma plataforma multiempresa.
+
+Nossa base técnica já tem uma direção: React 19, TypeScript, Vite, Express e PostgreSQL/Neon, com `DATABASE_URL` protegida no servidor. O REGIS MOBI começou como sistema de uma empresa; agora vamos evoluir a arquitetura para atender várias.
+
+## **Estrutura da plataforma**
+
+## **AUREVON TECHNOLOGY**
+
+Empresa responsável pela plataforma
+
+**NÚCLEO SAAS**
+
+Autenticação · Empresas · Planos · Configurações · Permissões
+
+**Oficina A**
+
+Clientes · OS · Financeiro
+
+Dados isolados
+
+**Oficina B**
+
+Clientes · OS · Financeiro
+
+Dados isolados
+
+**Oficina C**
+
+Clientes · OS · Financeiro
+
+Dados isolados
+
+**Oficina N**
+
+Clientes · OS · Financeiro
+
+Dados isolados
+
+### **O segredo:&#x20;**`organization_id`
+
+Cada empresa terá um identificador exclusivo.
+
+Exemplo ilustrativo:
+
+| Empresa   | organization_id |
+| --------- | --------------- |
+| KAEN      | org_001         |
+| Oficina B | org_002         |
+| Oficina C | org_003         |
+
+Cada registro de cliente, veículo, OS, pagamento e estoque precisa pertencer a uma organização.
+
+Quando um usuário da KAEN entrar no sistema, o servidor identificará sua organização e permitirá somente as operações autorizadas naquele ambiente.
+
+Não basta esconder dados na interface.
+
+**O isolamento precisa acontecer no backend e no banco de dados.**
+
+### **Estrutura do banco de dados**
+
+Teremos tabelas centrais como:
+
+| Tabela                     | Responsabilidade                  |
+| -------------------------- | --------------------------------- |
+| organizations              | Empresas cadastradas              |
+| organization_settings      | Personalizações                   |
+| organization_subscriptions | Planos e situação comercial       |
+| users                      | Usuários                          |
+| memberships                | Vínculos de usuários com empresas |
+| roles                      | Cargos e permissões               |
+| customers                  | Clientes                          |
+| vehicles                   | Veículos                          |
+| service_orders             | Ordens de serviço                 |
+| service_items              | Serviços e peças das OS           |
+| inventory                  | Estoque                           |
+| financial_entries          | Lançamentos financeiros           |
+| suppliers                  | Fornecedores                      |
+| audit_logs                 | Histórico de operações            |
+
+As tabelas operacionais terão o vínculo com a organização.
+
+Também precisamos de:
+
+- Verificação de autorização em cada endpoint.
+- Políticas de segurança no banco.
+- Testes tentando acessar dados de outra empresa.
+- Controle de sessões.
+- Proteção dos arquivos e fotos por organização.
+- Backup e restauração.
+- Logs de acesso e alterações.
+- Proteção contra exclusão indevida.
+
+O acesso administrativo da AUREVON será separado do acesso normal das oficinas. Nem todo administrador terá automaticamente acesso ao conteúdo financeiro ou aos dados operacionais dos clientes.
+
+# **7. Como será a experiência de um novo cliente**
+
+Vamos imaginar que conseguimos fechar com uma oficina em Registro.
+
+1. **Fechamento comercial**
+
+   A oficina aceita a proposta e assina os termos de utilização.
+2. **Criação da organização**
+
+   A AUREVON abre o painel administrativo e cadastra a nova empresa.
+3. **Preenchimento empresarial**
+
+   A empresa informa CNPJ, razão social, nome fantasia, contatos e endereço.
+4. **Personalização**
+
+   Adiciona logotipo, cores, serviços, configurações, documentos e módulos.
+5. **Cadastro de usuários**
+
+   O proprietário cria sua conta e convida funcionários com permissões diferentes.
+6. **Treinamento**
+
+   Ensinamos a utilizar clientes, veículos, OS, estoque e financeiro.
+7. **Ativação**
+
+   A oficina começa a trabalhar normalmente na plataforma.
+
+Com o processo automatizado, a implantação poderá ficar cada vez mais rápida.
+
+# **8. Como será nossa estratégia para conquistar clientes**
+
+Eu começaria pelo mercado de Registro-SP.
+
+Já temos uma referência anterior de prospecção de 151 oficinas e 20 possíveis parceiros.
+
+Nossa estratégia seria usar a KAEN como ambiente de validação, desde que tenhamos autorização para utilizar os dados e a operação dela nesse projeto.
+
+Depois, buscaríamos as primeiras oficinas fundadoras.
+
+### **O que ofereceremos?**
+
+Não vamos vender apenas um software.
+
+Vamos vender:
+
+- Organização da oficina.
+- Controle das ordens de serviço.
+- Histórico dos veículos.
+- Gestão de peças.
+- Controle financeiro.
+- Padronização dos atendimentos.
+- Mais visibilidade sobre o funcionamento da empresa.
+
+O argumento comercial será: a oficina não precisa investir no desenvolvimento de um sistema próprio. Ela recebe uma plataforma pronta, configurada para sua realidade.
+
+### **Evolução comercial**
+
+| Etapa                | Objetivo      |
+| -------------------- | ------------- |
+| Validação            | 3 oficinas    |
+| Primeira expansão    | 10 oficinas   |
+| Consolidação         | 25 oficinas   |
+| Crescimento regional | 50 oficinas   |
+| Expansão             | 100+ oficinas |
+
+Essas são metas de planejamento, não projeções garantidas.
+
+# **9. O que precisamos desenvolver primeiro**
+
+Não vamos tentar fazer tudo de uma vez.
+
+Vamos trabalhar por fases, revisando e testando cada uma antes de avançar.
+
+1. **FASE 1 — Transformação SaaS**
+   - Analisar o sistema existente.
+   - Identificar dependências de uma única oficina.
+   - Implementar organizações.
+   - Criar isolamento multi-tenant.
+   - Preparar autenticação multiempresa.
+2. **FASE 2 — Painel AUREVON**
+   - Dashboard administrativo.
+   - Cadastro de empresas.
+   - Ativação e suspensão.
+   - Controle de planos.
+   - Gestão de clientes SaaS.
+3. **FASE 3 — Personalização**
+   - Cadastro empresarial.
+   - Logotipo e identidade visual.
+   - Configurações operacionais.
+   - Personalização de OS.
+   - Módulos configuráveis.
+4. **FASE 4 — Sistema operacional**
+   - Clientes.
+   - Veículos.
+   - OS.
+   - Estoque.
+   - Financeiro.
+   - Funcionários.
+   - Relatórios.
+5. **FASE 5 — Comercial e assinaturas**
+   - Planos.
+   - Gratuidade dos fundadores.
+   - Cobranças recorrentes.
+   - Controle de vencimentos.
+   - Histórico financeiro.
+6. **FASE 6 — Testes e lançamento**
+   - Testes com empresas diferentes.
+   - Segurança.
+   - Testes de isolamento.
+   - Responsividade mobile.
+   - Backup.
+   - Implantação dos primeiros clientes.
+
+# **10. PROMPT MASTER — Construção do AUREVON WORKSHOP SaaS**
+
+Agora vem uma das partes mais importantes.
+
+Este é o prompt que vamos utilizar no nosso ambiente de desenvolvimento para transformar o sistema atual em SaaS.
+
+A orientação é **não começar programando imediatamente**. Primeiro o agente deve analisar a pasta, entender a arquitetura existente e apresentar um plano de migração.
+
+# PROJETO: AUREVON WORKSHOP — TRANSFORMAÇÃO EM PLATAFORMA SaaS MULTI-TENANT
+
+## 1. CONTEXTO
+
+Você está trabalhando no desenvolvimento de um produto comercial da AUREVON Technology.
+
+O objetivo é transformar o sistema de gestão de oficinas mecânicas já existente em uma plataforma SaaS (Software as a Service), capaz de atender diversas oficinas, cada uma com seu próprio ambiente, configurações, usuários e dados.
+
+Não estamos desenvolvendo uma demonstração, protótipo ou sistema fictício.
+
+Estamos desenvolvendo um produto comercial real, preparado para operação, expansão e comercialização.
+
+## 2. REGRA PRINCIPAL
+
+Antes de realizar qualquer alteração:
+
+1. Analise integralmente a estrutura do projeto.
+2. Identifique as tecnologias utilizadas.
+3. Analise o banco de dados e suas relações.
+4. Identifique todas as funcionalidades existentes.
+5. Identifique dependências de uma única empresa.
+6. Analise autenticação, permissões e segurança.
+7. Identifique possíveis problemas de arquitetura.
+8. Apresente um relatório técnico.
+9. Proponha um plano de transformação em SaaS.
+
+NÃO apague, substitua ou reescreva funcionalidades existentes sem justificativa técnica.
+
+Não comece a implementação antes de apresentar o diagnóstico e a estratégia de migração.
+
+## 3. ARQUITETURA MULTI-TENANT
+
+Transforme o sistema em uma arquitetura multi-tenant.
+
+Cada oficina será representada por uma organização independente.
+
+Implemente:
+
+- Identificador exclusivo para cada organização.
+- Cadastro de organizações.
+- Vínculo entre usuários e organizações.
+- Controle de permissões por organização.
+- Configurações independentes.
+- Planos e assinaturas.
+- Controle de módulos.
+- Isolamento completo de informações.
+
+Utilize organization_id como referência de propriedade dos dados empresariais.
+
+Todas as operações devem validar a organização autorizada no backend.
+
+Nunca confie em organization_id enviado livremente pelo frontend.
+
+A organização deve ser identificada por uma sessão autenticada e por uma associação validada no servidor.
+
+Nenhuma oficina poderá consultar, editar, excluir ou acessar informações pertencentes a outra oficina.
+
+Implemente políticas de segurança no banco de dados, autorização nos endpoints e testes automatizados de isolamento.
+
+## 4. PAINEL ADMINISTRATIVO AUREVON
+
+Crie um ambiente administrativo separado, exclusivo da equipe autorizada da AUREVON.
+
+Funcionalidades:
+
+- Dashboard geral.
+- Total de organizações.
+- Organizações ativas.
+- Organizações suspensas.
+- Clientes em período gratuito.
+- Clientes pagantes.
+- Receita recorrente mensal.
+- Cadastro de novas oficinas.
+- Edição dos dados empresariais.
+- Ativação e suspensão de contas.
+- Gerenciamento de planos.
+- Gerenciamento de módulos.
+- Histórico de assinaturas.
+- Controle de implantação.
+- Histórico de alterações administrativas.
+
+O acesso deve possuir autenticação e permissões específicas.
+
+Não utilize uma simples variável ou condição no frontend para determinar quem é administrador.
+
+## 5. CADASTRO DE NOVAS OFICINAS
+
+Crie um fluxo completo de implantação.
+
+O administrador deverá conseguir cadastrar uma organização preenchendo:
+
+### Dados empresariais
+
+- Razão social.
+- Nome fantasia.
+- CNPJ.
+- Inscrição estadual.
+- Telefone.
+- WhatsApp.
+- E-mail.
+- CEP.
+- Estado.
+- Cidade.
+- Bairro.
+- Rua.
+- Número.
+- Complemento.
+- Responsável.
+- Logotipo.
+
+### Configurações operacionais
+
+- Horário de funcionamento.
+- Tipos de veículos atendidos.
+- Categorias de serviços.
+- Formas de pagamento.
+- Configurações de estoque.
+- Configurações de documentos.
+- Numeração das ordens de serviço.
+- Preferências da empresa.
+
+O sistema deve validar os campos, preservar os dados e permitir alterações posteriores.
+
+Não invente validações fiscais ou integrações governamentais. Trate o cadastro do CNPJ separadamente de qualquer futura emissão fiscal.
+
+## 6. PERSONALIZAÇÃO INDIVIDUAL
+
+Cada organização deverá possuir suas próprias configurações.
+
+Implemente:
+
+- Upload de logotipo.
+- Cores da identidade visual.
+- Nome de exibição.
+- Dados empresariais.
+- Cabeçalhos e rodapés de documentos.
+- Personalização de ordens de serviço.
+- Categorias de serviços.
+- Tipos de veículos.
+- Campos configuráveis.
+- Preferências operacionais.
+- Módulos habilitados.
+
+As personalizações devem ser armazenadas no banco de dados e carregadas conforme a organização autenticada.
+
+Não crie cópias independentes do código para cada cliente.
+
+Não permita que configurações personalizadas comprometam a segurança ou a integridade dos dados.
+
+## 7. SISTEMA DE GESTÃO DA OFICINA
+
+Preserve e evolua as funcionalidades existentes.
+
+O sistema deverá contemplar:
+
+### Dashboard
+
+- Resumo financeiro.
+- Ordens de serviço.
+- Serviços pendentes.
+- Serviços em andamento.
+- Serviços concluídos.
+- Indicadores operacionais.
+
+### Clientes
+
+- Cadastro.
+- Edição.
+- Histórico.
+- Contatos.
+- Veículos vinculados.
+
+### Veículos
+
+- Placa.
+- Marca.
+- Modelo.
+- Ano.
+- Quilometragem.
+- Histórico.
+- Observações.
+
+### Ordens de serviço
+
+- Abertura.
+- Diagnóstico.
+- Checklist.
+- Fotos.
+- Orçamentos.
+- Aprovação.
+- Peças.
+- Mão de obra.
+- Execução.
+- Status.
+- Entrega.
+- Garantia.
+- Impressão.
+
+### Estoque
+
+- Cadastro de produtos.
+- Categorias.
+- Fornecedores.
+- Entradas.
+- Saídas.
+- Quantidades.
+- Custos.
+- Alertas de estoque.
+
+### Financeiro
+
+- Receitas.
+- Despesas.
+- Contas a pagar.
+- Contas a receber.
+- Fluxo de caixa.
+- Histórico de pagamentos.
+- Relatórios.
+
+### Funcionários
+
+- Cadastro.
+- Cargos.
+- Permissões.
+- Responsáveis por serviços.
+- Controle de acesso.
+
+### Área do cliente
+
+- Consulta de andamento.
+- Visualização de orçamento.
+- Aprovação de serviços.
+- Histórico de atendimentos.
+
+Cada módulo deve respeitar rigorosamente o isolamento por organização.
+
+## 8. PLANOS E ASSINATURAS
+
+Prepare a arquitetura comercial para suportar:
+
+- Plano gratuito promocional.
+- Plano básico.
+- Plano profissional.
+- Plano avançado.
+
+Os planos deverão permitir definir:
+
+- Preço.
+- Periodicidade.
+- Limite de usuários.
+- Limite de recursos.
+- Módulos disponíveis.
+- Benefícios.
+- Período de avaliação.
+- Situação da assinatura.
+
+Crie suporte ao programa AUREVON FOUNDERS, permitindo conceder gratuidade promocional por prazo determinado ou por condições contratuais específicas.
+
+O sistema deverá controlar datas de início e término da gratuidade.
+
+Não implemente cobranças fictícias. Prepare a integração com um provedor de pagamentos para uma etapa própria, sem armazenar dados sensíveis de cartão.
+
+## 9. SEGURANÇA E PROTEÇÃO DE DADOS
+
+Implemente:
+
+- Autenticação segura.
+- Controle de sessão.
+- Autorização no backend.
+- Separação de permissões.
+- Proteção das rotas.
+- Isolamento multi-tenant.
+- Validação de entradas.
+- Proteção contra acesso indevido.
+- Logs de auditoria.
+- Controle de arquivos.
+- Backups.
+- Recuperação de dados.
+- Proteção de credenciais.
+
+Considere a LGPD desde a arquitetura.
+
+O administrador da AUREVON não deverá ter acesso irrestrito aos dados operacionais de todas as oficinas apenas por possuir uma conta administrativa.
+
+Acesso de suporte deve ser controlado, justificado, autorizado e registrado.
+
+## 10. TECNOLOGIAS
+
+Preserve a arquitetura existente sempre que tecnicamente viável.
+
+A direção tecnológica do projeto é:
+
+- React 19.
+- TypeScript.
+- Vite.
+- Node.js.
+- Express.
+- PostgreSQL.
+- Neon ou infraestrutura PostgreSQL já existente.
+- APIs seguras.
+- Interface responsiva.
+
+DATABASE_URL e demais credenciais devem permanecer exclusivamente no servidor.
+
+Não exponha segredos no frontend.
+
+Não substitua o banco de dados ou serviços existentes sem apresentar justificativa, custos e plano de migração.
+
+## 11. EXPERIÊNCIA E DESIGN
+
+O produto precisa apresentar qualidade comercial.
+
+Desenvolva:
+
+- Interface profissional.
+- Navegação intuitiva.
+- Dashboard organizado.
+- Layout responsivo.
+- Experiência mobile.
+- Identidade visual consistente.
+- Formulários bem estruturados.
+- Estados de carregamento.
+- Mensagens de erro claras.
+- Confirmações para ações importantes.
+
+O painel AUREVON e os ambientes das oficinas devem possuir identidades visuais distintas.
+
+A identidade da oficina deve ser aplicada sem prejudicar a identidade estrutural da plataforma.
+
+## 12. TESTES OBRIGATÓRIOS
+
+Antes de considerar o SaaS funcional, teste:
+
+1. Cadastro de duas ou mais organizações.
+2. Criação de usuários diferentes.
+3. Login de cada organização.
+4. Isolamento de clientes.
+5. Isolamento de veículos.
+6. Isolamento de ordens de serviço.
+7. Isolamento financeiro.
+8. Isolamento de arquivos.
+9. Permissões administrativas.
+10. Personalização independente.
+11. Ativação e suspensão.
+12. Funcionamento dos módulos.
+13. Responsividade.
+14. Recuperação de dados.
+15. Tentativas de acesso cruzado entre organizações.
+
+Crie testes automatizados para os cenários críticos.
+
+Não considere suficiente esconder informações na interface.
+
+## 13. MÉTODO DE DESENVOLVIMENTO
+
+Trabalhe por fases.
+
+Ao terminar cada fase:
+
+- Apresente o que foi desenvolvido.
+- Informe os arquivos alterados.
+- Informe mudanças no banco de dados.
+- Execute testes.
+- Apresente erros encontrados.
+- Corrija os problemas.
+- Aguarde revisão antes de avançar.
+
+Não faça alterações destrutivas sem autorização.
+
+Não publique em produção, não contrate serviços pagos e não altere configurações externas sem autorização expressa.
+
+## 14. OBJETIVO FINAL
+
+Entregar uma plataforma SaaS comercial da AUREVON Technology.
+
+Uma única plataforma central, diversas oficinas independentes, personalização profunda, segurança multi-tenant e capacidade de expansão.
+
+O produto deve permitir que a AUREVON cadastre uma nova oficina, configure seu ambiente, habilite os módulos, crie os primeiros usuários e disponibilize o sistema sem precisar desenvolver uma nova aplicação para cada empresa.
+
+**PRIMEIRA TAREFA: ANALISE TODO O PROJETO EXISTENTE E APRESENTE O DIAGNÓSTICO TÉCNICO E O PLANO DE MIGRAÇÃO. NÃO COMECE A CODIFICAR AINDA.**
+
+# **11. Minha visão para o futuro da AUREVON**
+
+Não quero que a AUREVON fique conhecida apenas como uma empresa que faz sistemas sob encomenda.
+
+Quero que tenha produtos próprios.
+
+Podemos construir uma estrutura assim:
+
+# **AUREVON**
+
+TECHNOLOGY
+
+Tecnologia que impulsiona empresas.
+
+**Workshop**
+
+Gestão para oficinas mecânicas.
+
+Primeiro produto
+
+**Fashion**
+
+Gestão para lojas de moda.
+
+**Celulares**
+
+Gestão para lojas e assistência técnica.
+
+**Laundry**
+
+Gestão para lavanderias.
+
+Um ecossistema de produtos SaaS sob a mesma empresa.
+
+O Workshop pode ser nosso primeiro produto para validar a capacidade da AUREVON de desenvolver, implantar e manter um SaaS.
+
+Depois, podemos aproveitar a experiência de arquitetura, autenticação, gestão de organizações, assinaturas e administração para construir outros produtos.
+
+Não significa que todos terão exatamente o mesmo sistema ou banco de dados. Cada produto terá seus módulos e necessidades próprias.
+
+# **12. O que eu definiria agora**
+
+Minha recomendação é fechar cinco decisões antes de começar a implementação:
+
+**Definições iniciais do produto**
+
+Nome comercial
+
+AUREVON Workshop
+
+AUREVON Garage
+
+AUREVON Auto
+
+Programa de primeiros clientes
+
+3 primeiras: 12 meses grátis
+
+5 primeiras: 12 meses grátis
+
+10 primeiras: 6 meses grátis
+
+Personalização
+
+Completa: logo, cores e documentos
+
+Básica: logo e dados empresariais
+
+Implantação
+
+AUREVON configura tudo
+
+Cliente cadastra com nosso auxílio
+
+Cadastro autônomo
+
+Estratégia de produto
+
+SaaS exclusivo para oficinas
+
+Plataforma-base para vários segmentos
+
+Confirmar decisões do projeto
+
+**Minha principal recomendação:** vamos começar transformando o sistema de oficina em um produto realmente multi-tenant, validar com a KAEN e conquistar os primeiros clientes fundadores. Só depois de provar que funciona e que as oficinas realmente pagam por ele, aceleramos a expansão.
+
+É assim que podemos transformar o desenvolvimento de sistemas da AUREVON em uma fonte de receita recorrente e escalável.&#x20;
