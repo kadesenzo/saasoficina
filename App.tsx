@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { HashRouter as Router, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate, useLocation, useParams, Link } from 'react-router-dom';
 import { Lock, ArrowLeft, Loader2 } from 'lucide-react';
-import LandingPage from './views/LandingPage';
 import LoginPage from './views/LoginPage';
 import AurevonAdminPanel from './views/AurevonAdminPanel';
 import Dashboard from './views/Dashboard';
@@ -19,7 +18,6 @@ import Calendar from './views/Calendar';
 import MechanicTerminal from './views/MechanicTerminal';
 import ReceptionTerminal from './views/ReceptionTerminal';
 import AdminPanel from './views/AdminPanel';
-import AiAssistant from './views/AiAssistant';
 import { ProjectDocument } from './views/ProjectDocument';
 import Budgets from './views/Budgets';
 import ChecklistsView from './views/ChecklistsView';
@@ -33,15 +31,20 @@ import Gallery from './views/Gallery';
 import PatioBoard from './views/PatioBoard';
 import QualityControl from './views/QualityControl';
 import Fiscal from './views/Fiscal';
-import AurevonAI from './views/AurevonAI';
 import AurevonMotors from './views/AurevonMotors';
 import AurevonHub from './views/AurevonHub';
+import { WorkshopSettingsPage } from './views/OrgSettingsPanel';
 import Sidebar from './components/Sidebar';
 import Header, { WorkspaceMode } from './components/Header';
 import { SyncStatus, UserSession, UserRole } from './types';
-import { AuthProvider, useAuth } from './src/contexts/AuthContext';
-import { apiFetch } from './src/lib/api';
-import { isAdminRole, isMechanicRole, isReceptionRole, isStockRole } from './src/utils/workshopHelpers';
+import {
+  AuthProvider,
+  useAuth,
+  applyOrgBrandTheme,
+  resetPlatformBrandTheme
+} from './src/contexts/AuthContext';
+import { orgApiFetch } from './src/lib/api';
+import { isAdminRole, isFinanceRole, isMechanicRole, isReceptionRole, isStockRole } from './src/utils/workshopHelpers';
 
 // Org-scoped localStorage sync interceptor state
 let isApplyingRemoteUpdate = false;
@@ -115,7 +118,7 @@ function triggerDebouncedOrgSync(fullKey: string, value: string, orgId: string) 
     if (currentActiveOrgId !== orgId) return;
     try {
       const parsed = JSON.parse(value);
-      await apiFetch(`/api/org/data/${encodeURIComponent(cleanKey)}`, {
+      await orgApiFetch(`/api/org/data/${encodeURIComponent(cleanKey)}`, {
         method: 'POST',
         body: JSON.stringify(parsed)
       });
@@ -153,7 +156,7 @@ const ModuleGuard: React.FC<ModuleGuardProps> = ({ moduleKey, children }) => {
         </p>
       </div>
       <Link
-        to="/dashboard"
+        to="/app/dashboard"
         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold uppercase tracking-wider transition-colors"
       >
         <ArrowLeft size={14} />
@@ -161,6 +164,20 @@ const ModuleGuard: React.FC<ModuleGuardProps> = ({ moduleKey, children }) => {
       </Link>
     </div>
   );
+};
+
+const LegacyIdRedirect: React.FC<{ basePath: string }> = ({ basePath }) => {
+  const { id } = useParams();
+  return <Navigate to={`${basePath}/${encodeURIComponent(id || '')}`} replace />;
+};
+
+const PlatformRouteShell: React.FC<{ section: 'dashboard' | 'organizations' | 'subscriptions' | 'settings' }> = ({
+  section
+}) => {
+  useEffect(() => {
+    resetPlatformBrandTheme();
+  }, []);
+  return <AurevonAdminPanel section={section} />;
 };
 
 interface PrivateLayoutProps {
@@ -185,8 +202,13 @@ const PrivateLayout: React.FC<PrivateLayoutProps> = ({
   moduleKey
 }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const { settings } = useAuth();
   const location = useLocation();
   const prevPathnameRef = useRef(location.pathname);
+
+  useEffect(() => {
+    applyOrgBrandTheme(settings);
+  }, [settings]);
 
   useEffect(() => {
     if (prevPathnameRef.current !== location.pathname) {
@@ -256,7 +278,7 @@ const AppShell: React.FC = () => {
     session: authSession,
     organization,
     updateLocalSettings,
-    logout
+    logoutWorkshop
   } = useAuth();
 
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(SyncStatus.SYNCED);
@@ -337,9 +359,9 @@ const AppShell: React.FC = () => {
       currentActiveOrgId = null;
       purgeWorkshopLocalCache();
       setWorkspaceMode('PRINCIPAL');
-      await logout();
+      await logoutWorkshop();
     },
-    [logout]
+    [logoutWorkshop]
   );
 
   // Real-time org-scoped synchronization stream, polling & backup handler
@@ -375,7 +397,7 @@ const AppShell: React.FC = () => {
     const fetchInitialData = async () => {
       setSyncStatus(SyncStatus.SYNCING);
       try {
-        const data = await apiFetch<Record<string, unknown>>('/api/org/data');
+        const data = await orgApiFetch<Record<string, unknown>>('/api/org/data');
         if (!cancelled && data && typeof data === 'object') {
           applyServerData(data, false);
         }
@@ -461,7 +483,7 @@ const AppShell: React.FC = () => {
     const runSyncFetch = async () => {
       if (cancelled) return;
       try {
-        const data = await apiFetch<Record<string, unknown>>(
+        const data = await orgApiFetch<Record<string, unknown>>(
           `/api/org/data?_t=${Date.now()}`
         );
         if (!cancelled && data && typeof data === 'object') {
@@ -472,7 +494,7 @@ const AppShell: React.FC = () => {
       }
 
       try {
-        const list = await apiFetch<any[]>('/api/org/presence');
+        const list = await orgApiFetch<any[]>('/api/org/presence');
         if (!cancelled && Array.isArray(list)) {
           window.dispatchEvent(new CustomEvent('kaen_presence_updated', { detail: list }));
         }
@@ -519,7 +541,7 @@ const AppShell: React.FC = () => {
 
         for (const [cleanKey, val] of Object.entries(toPush)) {
           if (val !== null && typeof val !== 'undefined') {
-            await apiFetch(`/api/org/data/${encodeURIComponent(cleanKey)}`, {
+            await orgApiFetch(`/api/org/data/${encodeURIComponent(cleanKey)}`, {
               method: 'POST',
               body: JSON.stringify(val)
             });
@@ -557,7 +579,7 @@ const AppShell: React.FC = () => {
 
       setSyncStatus(SyncStatus.SYNCING);
       try {
-        await apiFetch(`/api/org/data/${encodeURIComponent(key)}`, {
+        await orgApiFetch(`/api/org/data/${encodeURIComponent(key)}`, {
           method: 'POST',
           body: JSON.stringify(data)
         });
@@ -576,8 +598,8 @@ const AppShell: React.FC = () => {
   const handleWorkspaceModeChange = (mode: WorkspaceMode) => {
     if (!session) return;
     if (mode === 'ADMIN' && !isAdminRole(session.role)) return;
-    if (mode === 'RECEPCAO' && isMechanicRole(session.role)) return;
-    if (mode === 'MECANICO' && isReceptionRole(session.role)) return;
+    if (mode === 'RECEPCAO' && (isMechanicRole(session.role) || isFinanceRole(session.role))) return;
+    if (mode === 'MECANICO' && (isReceptionRole(session.role) || isFinanceRole(session.role))) return;
     setWorkspaceMode(mode);
   };
 
@@ -604,21 +626,31 @@ const AppShell: React.FC = () => {
   return (
     <Router>
       <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/aurevon-admin" element={<AurevonAdminPanel />} />
+        <Route path="/" element={<Navigate to="/app/dashboard" replace />} />
+        <Route path="/app" element={<Navigate to="/app/dashboard" replace />} />
+
+        {/* ENVIRONMENT 1 — AUREVON TECHNOLOGY SAAS ADMIN */}
+        <Route path="/admin" element={<PlatformRouteShell section="dashboard" />} />
+        <Route path="/admin/organizations" element={<PlatformRouteShell section="organizations" />} />
+        <Route path="/admin/subscriptions" element={<PlatformRouteShell section="subscriptions" />} />
+        <Route path="/admin/settings" element={<PlatformRouteShell section="settings" />} />
+        <Route path="/aurevon-admin" element={<Navigate to="/admin" replace />} />
+
+        {/* WORKSHOP AUTH */}
         <Route
           path="/login"
           element={
             isWorkshopAuthenticated ? (
-              <Navigate to="/dashboard" replace />
+              <Navigate to="/app/dashboard" replace />
             ) : (
               <LoginPage />
             )
           }
         />
 
+        {/* ENVIRONMENT 2 — CANONICAL WORKSHOP ROUTES (/app/*) */}
         <Route
-          path="/dashboard"
+          path="/app/dashboard"
           element={
             <PrivateLayout {...layoutProps} moduleKey="dashboard">
               <Dashboard />
@@ -626,7 +658,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/patio"
+          path="/app/patio"
           element={
             <PrivateLayout {...layoutProps} moduleKey="patio">
               <PatioBoard />
@@ -634,7 +666,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/quality"
+          path="/app/quality"
           element={
             <PrivateLayout {...layoutProps} moduleKey="quality">
               <QualityControl />
@@ -642,7 +674,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/calendar"
+          path="/app/calendar"
           element={
             <PrivateLayout {...layoutProps} moduleKey="calendar">
               <Calendar />
@@ -650,7 +682,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/orders"
+          path="/app/service-orders"
           element={
             <PrivateLayout {...layoutProps} moduleKey="orders">
               <ServiceOrders role={session?.role} />
@@ -658,7 +690,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/orders/new"
+          path="/app/service-orders/new"
           element={
             <PrivateLayout {...layoutProps} moduleKey="orders">
               <NewServiceOrder />
@@ -666,15 +698,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/new-order"
-          element={
-            <PrivateLayout {...layoutProps} moduleKey="orders">
-              <NewServiceOrder />
-            </PrivateLayout>
-          }
-        />
-        <Route
-          path="/billing"
+          path="/app/billing"
           element={
             <PrivateLayout {...layoutProps} moduleKey="financial">
               <Billing />
@@ -682,7 +706,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/fiscal"
+          path="/app/fiscal"
           element={
             <PrivateLayout {...layoutProps} moduleKey="fiscal">
               <Fiscal />
@@ -690,7 +714,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/financial"
+          path="/app/finance"
           element={
             <PrivateLayout {...layoutProps} moduleKey="financial">
               <Financial />
@@ -698,7 +722,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/inventory"
+          path="/app/inventory"
           element={
             <PrivateLayout {...layoutProps} moduleKey="inventory">
               <Inventory />
@@ -706,7 +730,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/clients"
+          path="/app/customers"
           element={
             <PrivateLayout {...layoutProps} moduleKey="clients">
               <Clients role={session?.role || 'Dono'} />
@@ -714,7 +738,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/clients/:id"
+          path="/app/customers/:id"
           element={
             <PrivateLayout {...layoutProps} moduleKey="clients">
               <ClientDetails role={session?.role || 'Dono'} />
@@ -722,7 +746,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/vehicles"
+          path="/app/vehicles"
           element={
             <PrivateLayout {...layoutProps} moduleKey="vehicles">
               <Vehicles />
@@ -730,7 +754,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/vehicles/:id"
+          path="/app/vehicles/:id"
           element={
             <PrivateLayout {...layoutProps} moduleKey="vehicles">
               <VehicleDetails />
@@ -738,31 +762,17 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/employees"
+          path="/app/employees"
           element={
             <PrivateLayout {...layoutProps} moduleKey="employees">
               <Employees />
             </PrivateLayout>
           }
         />
+        <Route path="/app/ai-assistant" element={<Navigate to="/app/dashboard" replace />} />
+        <Route path="/app/aurevon-ai" element={<Navigate to="/app/dashboard" replace />} />
         <Route
-          path="/ai-marketing"
-          element={
-            <PrivateLayout {...layoutProps} moduleKey="ai_assistant">
-              <AiAssistant />
-            </PrivateLayout>
-          }
-        />
-        <Route
-          path="/aurevon-ai"
-          element={
-            <PrivateLayout {...layoutProps} moduleKey="aurevon_ai">
-              <AurevonAI />
-            </PrivateLayout>
-          }
-        />
-        <Route
-          path="/motors"
+          path="/app/motors"
           element={
             <PrivateLayout {...layoutProps} moduleKey="aurevon_motors">
               <AurevonMotors />
@@ -770,7 +780,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/aurevon-hub"
+          path="/app/hub"
           element={
             <PrivateLayout {...layoutProps} moduleKey="aurevon_hub">
               <AurevonHub />
@@ -778,7 +788,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/project-dossier"
+          path="/app/manual"
           element={
             <PrivateLayout {...layoutProps} moduleKey="dashboard">
               <ProjectDocument session={session} syncData={syncData} />
@@ -786,7 +796,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/terminal"
+          path="/app/terminal"
           element={
             <PrivateLayout {...layoutProps} moduleKey="orders">
               <MechanicTerminal session={session!} syncData={syncData} />
@@ -794,7 +804,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/budgets"
+          path="/app/budgets"
           element={
             <PrivateLayout {...layoutProps} moduleKey="budgets">
               <Budgets session={session!} syncData={syncData} />
@@ -802,7 +812,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/checklists"
+          path="/app/checklists"
           element={
             <PrivateLayout {...layoutProps} moduleKey="checklists">
               <ChecklistsView session={session!} syncData={syncData} />
@@ -810,7 +820,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/suppliers"
+          path="/app/suppliers"
           element={
             <PrivateLayout {...layoutProps} moduleKey="suppliers">
               <Suppliers session={session!} syncData={syncData} />
@@ -818,7 +828,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/reports"
+          path="/app/reports"
           element={
             <PrivateLayout {...layoutProps} moduleKey="reports">
               <Reports session={session!} syncData={syncData} />
@@ -826,7 +836,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/marketing"
+          path="/app/marketing"
           element={
             <PrivateLayout {...layoutProps} moduleKey="marketing">
               <Marketing session={session!} syncData={syncData} />
@@ -834,7 +844,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/reviews"
+          path="/app/reviews"
           element={
             <PrivateLayout {...layoutProps} moduleKey="reviews">
               <Reviews session={session!} syncData={syncData} />
@@ -842,7 +852,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/after-sales"
+          path="/app/after-sales"
           element={
             <PrivateLayout {...layoutProps} moduleKey="after_sales">
               <AfterSales session={session!} syncData={syncData} />
@@ -850,7 +860,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/whatsapp"
+          path="/app/whatsapp"
           element={
             <PrivateLayout {...layoutProps} moduleKey="whatsapp">
               <WhatsAppHub session={session!} syncData={syncData} />
@@ -858,7 +868,7 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/gallery"
+          path="/app/gallery"
           element={
             <PrivateLayout {...layoutProps} moduleKey="photos">
               <Gallery session={session!} syncData={syncData} />
@@ -866,22 +876,50 @@ const AppShell: React.FC = () => {
           }
         />
         <Route
-          path="/settings"
+          path="/app/settings"
           element={
             <PrivateLayout {...layoutProps} moduleKey="admin">
-              <AdminPanel session={session!} syncData={syncData} />
+              <WorkshopSettingsPage session={session!} syncData={syncData} />
             </PrivateLayout>
           }
         />
-        <Route
-          path="/users"
-          element={
-            <PrivateLayout {...layoutProps} moduleKey="admin">
-              <AdminPanel session={session!} syncData={syncData} />
-            </PrivateLayout>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
+
+        {/* LEGACY WORKSHOP REDIRECTS -> /app/* */}
+        <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
+        <Route path="/patio" element={<Navigate to="/app/patio" replace />} />
+        <Route path="/quality" element={<Navigate to="/app/quality" replace />} />
+        <Route path="/calendar" element={<Navigate to="/app/calendar" replace />} />
+        <Route path="/orders" element={<Navigate to="/app/service-orders" replace />} />
+        <Route path="/orders/new" element={<Navigate to="/app/service-orders/new" replace />} />
+        <Route path="/new-order" element={<Navigate to="/app/service-orders/new" replace />} />
+        <Route path="/billing" element={<Navigate to="/app/billing" replace />} />
+        <Route path="/fiscal" element={<Navigate to="/app/fiscal" replace />} />
+        <Route path="/financial" element={<Navigate to="/app/finance" replace />} />
+        <Route path="/inventory" element={<Navigate to="/app/inventory" replace />} />
+        <Route path="/clients" element={<Navigate to="/app/customers" replace />} />
+        <Route path="/clients/:id" element={<LegacyIdRedirect basePath="/app/customers" />} />
+        <Route path="/vehicles" element={<Navigate to="/app/vehicles" replace />} />
+        <Route path="/vehicles/:id" element={<LegacyIdRedirect basePath="/app/vehicles" />} />
+        <Route path="/employees" element={<Navigate to="/app/employees" replace />} />
+        <Route path="/ai-marketing" element={<Navigate to="/app/dashboard" replace />} />
+        <Route path="/aurevon-ai" element={<Navigate to="/app/dashboard" replace />} />
+        <Route path="/motors" element={<Navigate to="/app/motors" replace />} />
+        <Route path="/aurevon-hub" element={<Navigate to="/app/hub" replace />} />
+        <Route path="/project-dossier" element={<Navigate to="/app/manual" replace />} />
+        <Route path="/terminal" element={<Navigate to="/app/terminal" replace />} />
+        <Route path="/budgets" element={<Navigate to="/app/budgets" replace />} />
+        <Route path="/checklists" element={<Navigate to="/app/checklists" replace />} />
+        <Route path="/suppliers" element={<Navigate to="/app/suppliers" replace />} />
+        <Route path="/reports" element={<Navigate to="/app/reports" replace />} />
+        <Route path="/marketing" element={<Navigate to="/app/marketing" replace />} />
+        <Route path="/reviews" element={<Navigate to="/app/reviews" replace />} />
+        <Route path="/after-sales" element={<Navigate to="/app/after-sales" replace />} />
+        <Route path="/whatsapp" element={<Navigate to="/app/whatsapp" replace />} />
+        <Route path="/gallery" element={<Navigate to="/app/gallery" replace />} />
+        <Route path="/settings" element={<Navigate to="/app/settings" replace />} />
+        <Route path="/users" element={<Navigate to="/app/settings" replace />} />
+
+        <Route path="*" element={<Navigate to="/app/dashboard" replace />} />
       </Routes>
     </Router>
   );

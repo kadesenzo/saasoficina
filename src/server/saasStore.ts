@@ -5,12 +5,18 @@ import {
   ALL_MODULES,
   CORE_MODULES,
   type AuditLog,
+  type BillingPayment,
+  type BillingPaymentStatus,
+  type ImplementationFee,
+  type ImplementationFeeStatus,
   type ModuleKey,
   type OnboardingChecklist,
+  type OnboardingStatus,
   type Organization,
   type OrganizationSettings,
   type OrgRole,
   type OrgStatus,
+  type PaymentKind,
   type Plan,
   type PlanCode,
   type PlatformAdminAccount,
@@ -71,8 +77,7 @@ const DEFAULT_PLANS: Plan[] = [
       'marketing',
       'reviews',
       'after_sales',
-      'whatsapp',
-      'ai_assistant'
+      'whatsapp'
     ],
     isFoundersProgram: false
   },
@@ -90,15 +95,187 @@ const DEFAULT_PLANS: Plan[] = [
   }
 ];
 
-const DEFAULT_ONBOARDING_STEPS = {
+const DEFAULT_ONBOARDING_STEPS: OnboardingChecklist['steps'] = {
+  orgCreated: true,
   companyDataComplete: false,
   brandingConfigured: false,
-  ownerAccountActive: true,
+  documentsConfigured: false,
+  ownerAccountActive: false,
   teamInvited: false,
   servicesAndInventorySeeded: false,
+  implementationFeeRecorded: false,
+  subscriptionLinked: false,
   trainingCompleted: false,
   goLiveApproved: false
 };
+
+const VALID_ONBOARDING_STATUSES: OnboardingStatus[] = [
+  'AWAITING_REGISTRATION',
+  'CONFIGURING',
+  'AWAITING_INFO',
+  'TESTING',
+  'COMPLETED',
+  'ACTIVE'
+];
+
+function safeColor(val: unknown, fallback: string): string {
+  const s = String(val || '').trim();
+  return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : fallback;
+}
+
+function safeImageUrl(val: unknown, fallback = ''): string {
+  if (typeof val !== 'string') return fallback;
+  const s = val.trim();
+  if (!s) return '';
+  if (s.length > 700000) return fallback;
+  if (
+    s.startsWith('https://') ||
+    s.startsWith('http://') ||
+    s.startsWith('data:image/png;base64,') ||
+    s.startsWith('data:image/jpeg;base64,') ||
+    s.startsWith('data:image/jpg;base64,') ||
+    s.startsWith('data:image/webp;base64,') ||
+    s.startsWith('/')
+  ) {
+    return s;
+  }
+  return fallback;
+}
+
+function buildCombinedAddress(s: Partial<OrganizationSettings>): string {
+  const parts: string[] = [];
+  if (s.street) {
+    parts.push(`${s.street}${s.streetNumber ? ', ' + s.streetNumber : ''}${s.complement ? ' - ' + s.complement : ''}`);
+  }
+  if (s.neighborhood) parts.push(s.neighborhood);
+  if (s.city && s.state) parts.push(`${s.city}/${s.state}`);
+  else if (s.city) parts.push(s.city);
+  if (s.zipCode) parts.push(`CEP ${s.zipCode}`);
+  return parts.join(' • ') || s.address || '';
+}
+
+function normalizeSettingsRecord(raw: Partial<OrganizationSettings> | undefined, org: Organization): OrganizationSettings {
+  const displayName = raw?.displayName || org.displayName || 'Oficina';
+  const city = raw?.city || '';
+  const state = raw?.state || '';
+  const cityState = raw?.cityState || (city && state ? `${city}/${state}` : city);
+  const merged: OrganizationSettings = {
+    organizationId: org.id,
+    displayName,
+    legalName: raw?.legalName || org.legalName || displayName,
+    tradeName: raw?.tradeName || displayName,
+    cnpj: raw?.cnpj || org.cnpj || '',
+    ie: raw?.ie || '',
+    im: raw?.im || '',
+    zipCode: raw?.zipCode || '',
+    street: raw?.street || '',
+    streetNumber: raw?.streetNumber || '',
+    complement: raw?.complement || '',
+    neighborhood: raw?.neighborhood || '',
+    city,
+    state,
+    address: raw?.address || '',
+    cityState,
+    phone: raw?.phone || '',
+    whatsapp: raw?.whatsapp || '',
+    email: raw?.email || '',
+    website: raw?.website || '',
+    businessHours: raw?.businessHours || 'Seg a Sex: 08:00 às 18:00 | Sáb: 08:00 às 12:00',
+    responsibleName: raw?.responsibleName || '',
+    documentContact: raw?.documentContact || '',
+    logoUrl: raw?.logoUrl || '',
+    coverImageUrl: raw?.coverImageUrl || '',
+    primaryColor: safeColor(raw?.primaryColor, '#4f46e5'),
+    secondaryColor: safeColor(raw?.secondaryColor, '#0f172a'),
+    documentHeader: raw?.documentHeader || `${displayName} — Ordem de Serviço & Laudo Técnico`,
+    documentFooter: raw?.documentFooter || `Obrigado pela preferência! • ${displayName}`,
+    osPrefix: (raw?.osPrefix || 'OS').trim().toUpperCase().slice(0, 10) || 'OS',
+    nextOsNumber: typeof raw?.nextOsNumber === 'number' && raw.nextOsNumber >= 1 ? Math.floor(raw.nextOsNumber) : 1,
+    budgetPrefix: (raw?.budgetPrefix || 'ORC').trim().toUpperCase().slice(0, 10) || 'ORC',
+    nextBudgetNumber: typeof raw?.nextBudgetNumber === 'number' && raw.nextBudgetNumber >= 1 ? Math.floor(raw.nextBudgetNumber) : 1,
+    receiptPrefix: (raw?.receiptPrefix || 'REC').trim().toUpperCase().slice(0, 10) || 'REC',
+    nextReceiptNumber: typeof raw?.nextReceiptNumber === 'number' && raw.nextReceiptNumber >= 1 ? Math.floor(raw.nextReceiptNumber) : 1,
+    checklistPrefix: (raw?.checklistPrefix || 'CHK').trim().toUpperCase().slice(0, 10) || 'CHK',
+    nextChecklistNumber: typeof raw?.nextChecklistNumber === 'number' && raw.nextChecklistNumber >= 1 ? Math.floor(raw.nextChecklistNumber) : 1,
+    defaultVehicleTypes: Array.isArray(raw?.defaultVehicleTypes) && raw!.defaultVehicleTypes.length > 0
+      ? raw!.defaultVehicleTypes
+      : ['Passeio', 'SUV', 'Picape', 'Utilitário', 'Moto'],
+    defaultServices: Array.isArray(raw?.defaultServices) && raw!.defaultServices.length > 0
+      ? raw!.defaultServices
+      : [
+          'Revisão preventiva',
+          'Troca de óleo e filtros',
+          'Diagnóstico eletrônico (Scanner)',
+          'Sistema de freios',
+          'Suspensão e alinhamento'
+        ],
+    updatedAt: raw?.updatedAt || org.updatedAt || new Date().toISOString()
+  };
+  if (!merged.address && (merged.street || merged.neighborhood || merged.zipCode)) {
+    merged.address = buildCombinedAddress(merged);
+  }
+  return merged;
+}
+
+function normalizeOnboardingRecord(raw: Partial<OnboardingChecklist> | undefined, org: Organization): OnboardingChecklist {
+  const steps: OnboardingChecklist['steps'] = {
+    ...DEFAULT_ONBOARDING_STEPS,
+    ...(raw?.steps || {}),
+    orgCreated: true
+  };
+  const status: OnboardingStatus =
+    raw?.status && VALID_ONBOARDING_STATUSES.includes(raw.status)
+      ? raw.status
+      : org.status === 'ACTIVE'
+      ? 'ACTIVE'
+      : org.status === 'DRAFT'
+      ? 'AWAITING_INFO'
+      : 'CONFIGURING';
+  return {
+    organizationId: org.id,
+    status,
+    steps,
+    progressPercent: calcProgress(steps),
+    notes: raw?.notes || '',
+    updatedAt: raw?.updatedAt || org.updatedAt || new Date().toISOString()
+  };
+}
+
+function normalizeSubscriptionRecord(raw: Partial<Subscription> | undefined, org: Organization): Subscription {
+  const now = new Date().toISOString();
+  return {
+    organizationId: org.id,
+    planCode: raw?.planCode || org.planCode || 'start',
+    status: raw?.status || (org.status === 'ACTIVE' ? 'ACTIVE' : 'TRIAL'),
+    monthlyAmount: typeof raw?.monthlyAmount === 'number' ? raw.monthlyAmount : 0,
+    isFounder: Boolean(raw?.isFounder ?? org.isFounder),
+    freeMonths: typeof raw?.freeMonths === 'number' ? raw.freeMonths : org.isFounder ? 12 : 0,
+    founderStartedAt: raw?.founderStartedAt ?? (org.isFounder ? (raw?.currentPeriodStart || org.createdAt) : null),
+    founderEndsAt: raw?.founderEndsAt ?? (org.isFounder ? (raw?.currentPeriodEnd || addMonthsIso(new Date(org.createdAt), 12)) : null),
+    trialEndsAt: raw?.trialEndsAt ?? null,
+    currentPeriodStart: raw?.currentPeriodStart || org.createdAt || now,
+    currentPeriodEnd: raw?.currentPeriodEnd || addMonthsIso(new Date(), 1),
+    provider: raw?.provider || 'manual',
+    externalSubscriptionId: raw?.externalSubscriptionId,
+    notes: raw?.notes || '',
+    updatedAt: raw?.updatedAt || now
+  };
+}
+
+function ensureImplementationFeeRecord(db: SaasDatabase, org: Organization): ImplementationFee {
+  if (!db.implementationFees[org.id]) {
+    db.implementationFees[org.id] = {
+      organizationId: org.id,
+      amount: org.isFounder ? 0 : 300,
+      status: org.isFounder ? 'WAIVED' : 'PENDING',
+      paymentMethod: org.isFounder ? 'Isento (Fundador)' : 'PIX',
+      paidAt: null,
+      notes: org.isFounder ? 'Isenção do Programa Fundadores.' : 'Taxa de implementação comercial (R$ 250 a R$ 400).',
+      updatedAt: new Date().toISOString()
+    };
+  }
+  return db.implementationFees[org.id];
+}
 
 export function normalizeSlug(raw: string): string {
   return String(raw || '')
@@ -161,7 +338,7 @@ function addMonthsIso(baseDate: Date, months: number): string {
 function createEmptyDb(): SaasDatabase {
   const now = new Date().toISOString();
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     createdAt: now,
     updatedAt: now,
     platformAdmins: [],
@@ -169,6 +346,9 @@ function createEmptyDb(): SaasDatabase {
     organizations: {},
     orgSettings: {},
     subscriptions: {},
+    implementationFees: {},
+    payments: [],
+    processedWebhookEvents: {},
     onboarding: {},
     users: {},
     orgData: {},
@@ -187,6 +367,11 @@ function ensurePlans(db: SaasDatabase): void {
       db.plans.push(plan);
     }
   }
+  // Keep plans aligned without removing custom pricing if changed later
+  db.plans = db.plans.map((p) => ({
+    ...p,
+    includedModules: p.includedModules.filter((m) => m !== 'aurevon_ai' && m !== 'ai_assistant')
+  }));
 }
 
 export function loadSaasDb(): SaasDatabase {
@@ -203,6 +388,9 @@ export function loadSaasDb(): SaasDatabase {
         organizations: parsed.organizations || {},
         orgSettings: parsed.orgSettings || {},
         subscriptions: parsed.subscriptions || {},
+        implementationFees: parsed.implementationFees || {},
+        payments: Array.isArray(parsed.payments) ? parsed.payments : [],
+        processedWebhookEvents: parsed.processedWebhookEvents || {},
         onboarding: parsed.onboarding || {},
         users: parsed.users || {},
         orgData: parsed.orgData || {},
@@ -211,6 +399,13 @@ export function loadSaasDb(): SaasDatabase {
         revokedTokens: parsed.revokedTokens || {}
       };
       ensurePlans(dbCache);
+      // Safely normalize existing org records in memory (non-destructive)
+      for (const org of Object.values(dbCache.organizations)) {
+        dbCache.orgSettings[org.id] = normalizeSettingsRecord(dbCache.orgSettings[org.id], org);
+        dbCache.subscriptions[org.id] = normalizeSubscriptionRecord(dbCache.subscriptions[org.id], org);
+        dbCache.onboarding[org.id] = normalizeOnboardingRecord(dbCache.onboarding[org.id], org);
+        ensureImplementationFeeRecord(dbCache, org);
+      }
       return dbCache;
     }
   } catch (err) {
@@ -416,6 +611,7 @@ export function listPublicOrganizationsSummary(): PublicOrgBranding[] {
         slug: o.slug,
         displayName: settings?.displayName || o.displayName,
         logoUrl: settings?.logoUrl || '',
+        coverImageUrl: settings?.coverImageUrl || '',
         primaryColor: settings?.primaryColor || '#4f46e5',
         secondaryColor: settings?.secondaryColor || '#0f172a',
         status: o.status,
@@ -434,6 +630,7 @@ export function findPublicOrgBrandingBySlug(slug: string): PublicOrgBranding | n
     slug: org.slug,
     displayName: settings?.displayName || org.displayName,
     logoUrl: settings?.logoUrl || '',
+    coverImageUrl: settings?.coverImageUrl || '',
     primaryColor: settings?.primaryColor || '#4f46e5',
     secondaryColor: settings?.secondaryColor || '#0f172a',
     status: org.status,
@@ -455,70 +652,173 @@ export function updateOrganizationSettings(
   const org = db.organizations[orgId];
   if (!current || !org) throw new Error('Oficina não encontrada.');
 
-  const safeColor = (val: unknown, fallback: string) => {
-    const s = String(val || '').trim();
-    return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : fallback;
-  };
+  const str = (val: unknown, fallback: string, max = 200) =>
+    typeof val === 'string' ? val.trim().slice(0, max) : fallback;
 
-  const next: OrganizationSettings = {
+  const nextCity = str(patch.city, current.city, 80);
+  const nextState = str(patch.state, current.state, 4).toUpperCase();
+  const nextCityState =
+    typeof patch.cityState === 'string' && patch.cityState.trim()
+      ? patch.cityState.trim().slice(0, 80)
+      : nextCity && nextState
+      ? `${nextCity}/${nextState}`
+      : nextCity || current.cityState;
+
+  const draft: OrganizationSettings = {
     ...current,
-    displayName: typeof patch.displayName === 'string' ? patch.displayName.trim().slice(0, 120) : current.displayName,
-    legalName: typeof patch.legalName === 'string' ? patch.legalName.trim().slice(0, 160) : current.legalName,
-    tradeName: typeof patch.tradeName === 'string' ? patch.tradeName.trim().slice(0, 120) : current.tradeName,
-    cnpj: typeof patch.cnpj === 'string' ? patch.cnpj.trim().slice(0, 32) : current.cnpj,
-    ie: typeof patch.ie === 'string' ? patch.ie.trim().slice(0, 32) : current.ie,
-    im: typeof patch.im === 'string' ? patch.im.trim().slice(0, 32) : current.im,
-    address: typeof patch.address === 'string' ? patch.address.trim().slice(0, 240) : current.address,
-    cityState: typeof patch.cityState === 'string' ? patch.cityState.trim().slice(0, 80) : current.cityState,
-    phone: typeof patch.phone === 'string' ? patch.phone.trim().slice(0, 40) : current.phone,
-    email: typeof patch.email === 'string' ? patch.email.trim().slice(0, 120) : current.email,
-    responsibleName: typeof patch.responsibleName === 'string' ? patch.responsibleName.trim().slice(0, 120) : current.responsibleName,
-    logoUrl: typeof patch.logoUrl === 'string' ? patch.logoUrl.trim().slice(0, 500000) : current.logoUrl,
+    displayName: str(patch.displayName, current.displayName, 120),
+    legalName: str(patch.legalName, current.legalName, 160),
+    tradeName: str(patch.tradeName, current.tradeName, 120),
+    cnpj: str(patch.cnpj, current.cnpj, 32),
+    ie: str(patch.ie, current.ie, 32),
+    im: str(patch.im, current.im, 32),
+    zipCode: str(patch.zipCode, current.zipCode, 16),
+    street: str(patch.street, current.street, 160),
+    streetNumber: str(patch.streetNumber, current.streetNumber, 24),
+    complement: str(patch.complement, current.complement, 100),
+    neighborhood: str(patch.neighborhood, current.neighborhood, 100),
+    city: nextCity,
+    state: nextState,
+    address: str(patch.address, current.address, 260),
+    cityState: nextCityState,
+    phone: str(patch.phone, current.phone, 40),
+    whatsapp: str(patch.whatsapp, current.whatsapp, 40),
+    email: str(patch.email, current.email, 120),
+    website: str(patch.website, current.website, 180),
+    businessHours: str(patch.businessHours, current.businessHours, 200),
+    responsibleName: str(patch.responsibleName, current.responsibleName, 120),
+    documentContact: str(patch.documentContact, current.documentContact, 200),
+    logoUrl: typeof patch.logoUrl === 'string' ? safeImageUrl(patch.logoUrl, current.logoUrl) : current.logoUrl,
+    coverImageUrl: typeof patch.coverImageUrl === 'string' ? safeImageUrl(patch.coverImageUrl, current.coverImageUrl) : current.coverImageUrl,
     primaryColor: patch.primaryColor ? safeColor(patch.primaryColor, current.primaryColor) : current.primaryColor,
     secondaryColor: patch.secondaryColor ? safeColor(patch.secondaryColor, current.secondaryColor) : current.secondaryColor,
-    documentHeader: typeof patch.documentHeader === 'string' ? patch.documentHeader.trim().slice(0, 300) : current.documentHeader,
-    documentFooter: typeof patch.documentFooter === 'string' ? patch.documentFooter.trim().slice(0, 300) : current.documentFooter,
-    osPrefix: typeof patch.osPrefix === 'string' ? patch.osPrefix.trim().toUpperCase().slice(0, 10) : current.osPrefix,
+    documentHeader: str(patch.documentHeader, current.documentHeader, 300),
+    documentFooter: str(patch.documentFooter, current.documentFooter, 300),
+    osPrefix: typeof patch.osPrefix === 'string' && patch.osPrefix.trim() ? patch.osPrefix.trim().toUpperCase().slice(0, 10) : current.osPrefix,
     nextOsNumber: typeof patch.nextOsNumber === 'number' && patch.nextOsNumber >= 1 ? Math.floor(patch.nextOsNumber) : current.nextOsNumber,
-    defaultVehicleTypes: Array.isArray(patch.defaultVehicleTypes) ? patch.defaultVehicleTypes.slice(0, 30) : current.defaultVehicleTypes,
-    defaultServices: Array.isArray(patch.defaultServices) ? patch.defaultServices.slice(0, 60) : current.defaultServices,
+    budgetPrefix: typeof patch.budgetPrefix === 'string' && patch.budgetPrefix.trim() ? patch.budgetPrefix.trim().toUpperCase().slice(0, 10) : current.budgetPrefix,
+    nextBudgetNumber: typeof patch.nextBudgetNumber === 'number' && patch.nextBudgetNumber >= 1 ? Math.floor(patch.nextBudgetNumber) : current.nextBudgetNumber,
+    receiptPrefix: typeof patch.receiptPrefix === 'string' && patch.receiptPrefix.trim() ? patch.receiptPrefix.trim().toUpperCase().slice(0, 10) : current.receiptPrefix,
+    nextReceiptNumber: typeof patch.nextReceiptNumber === 'number' && patch.nextReceiptNumber >= 1 ? Math.floor(patch.nextReceiptNumber) : current.nextReceiptNumber,
+    checklistPrefix: typeof patch.checklistPrefix === 'string' && patch.checklistPrefix.trim() ? patch.checklistPrefix.trim().toUpperCase().slice(0, 10) : current.checklistPrefix,
+    nextChecklistNumber: typeof patch.nextChecklistNumber === 'number' && patch.nextChecklistNumber >= 1 ? Math.floor(patch.nextChecklistNumber) : current.nextChecklistNumber,
+    defaultVehicleTypes: Array.isArray(patch.defaultVehicleTypes) ? patch.defaultVehicleTypes.slice(0, 30).map((x) => String(x).trim()).filter(Boolean) : current.defaultVehicleTypes,
+    defaultServices: Array.isArray(patch.defaultServices) ? patch.defaultServices.slice(0, 60).map((x) => String(x).trim()).filter(Boolean) : current.defaultServices,
     updatedAt: new Date().toISOString()
   };
 
-  db.orgSettings[orgId] = next;
-  // Keep org display metadata aligned
-  org.displayName = next.displayName || org.displayName;
-  org.legalName = next.legalName || org.legalName;
-  org.cnpj = next.cnpj || org.cnpj;
-  org.updatedAt = next.updatedAt;
+  if (patch.street || patch.streetNumber || patch.neighborhood || patch.zipCode || patch.city || patch.state) {
+    draft.address = buildCombinedAddress(draft);
+  }
+
+  db.orgSettings[orgId] = draft;
+  org.displayName = draft.displayName || org.displayName;
+  org.legalName = draft.legalName || org.legalName;
+  org.cnpj = draft.cnpj || org.cnpj;
+  org.updatedAt = draft.updatedAt;
+
+  // Auto-update onboarding completion flags safely
+  const ob = db.onboarding[orgId];
+  if (ob) {
+    if (draft.legalName && draft.cnpj && (draft.street || draft.address) && (draft.phone || draft.whatsapp)) {
+      ob.steps.companyDataComplete = true;
+    }
+    if (draft.logoUrl || draft.primaryColor !== '#4f46e5') {
+      ob.steps.brandingConfigured = true;
+    }
+    if (draft.documentHeader || draft.documentFooter || draft.osPrefix) {
+      ob.steps.documentsConfigured = true;
+    }
+    ob.progressPercent = calcProgress(ob.steps);
+    ob.updatedAt = draft.updatedAt;
+  }
+
   persistSaasDb();
-  return next;
+  return draft;
+}
+
+export function allocateNextDocumentNumber(
+  orgId: string,
+  docType: 'os' | 'budget' | 'receipt' | 'checklist'
+): { number: number; prefix: string; formatted: string } {
+  const db = loadSaasDb();
+  const org = db.organizations[orgId];
+  if (!org) throw new Error('Oficina não encontrada.');
+  const settings = normalizeSettingsRecord(db.orgSettings[orgId], org);
+  let num = 1;
+  let prefix = 'OS';
+  if (docType === 'os') {
+    num = settings.nextOsNumber || 1;
+    prefix = settings.osPrefix || 'OS';
+    settings.nextOsNumber = num + 1;
+  } else if (docType === 'budget') {
+    num = settings.nextBudgetNumber || 1;
+    prefix = settings.budgetPrefix || 'ORC';
+    settings.nextBudgetNumber = num + 1;
+  } else if (docType === 'receipt') {
+    num = settings.nextReceiptNumber || 1;
+    prefix = settings.receiptPrefix || 'REC';
+    settings.nextReceiptNumber = num + 1;
+  } else {
+    num = settings.nextChecklistNumber || 1;
+    prefix = settings.checklistPrefix || 'CHK';
+    settings.nextChecklistNumber = num + 1;
+  }
+  settings.updatedAt = new Date().toISOString();
+  db.orgSettings[orgId] = settings;
+  persistSaasDb();
+  const padded = String(num).padStart(4, '0');
+  return { number: num, prefix, formatted: `${prefix}-${padded}` };
 }
 
 export interface CreateOrganizationInput {
   displayName: string;
+  tradeName?: string;
   slug?: string;
   legalName?: string;
   cnpj?: string;
   ie?: string;
   im?: string;
+  zipCode?: string;
+  street?: string;
+  streetNumber?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
   address?: string;
   cityState?: string;
   phone?: string;
+  whatsapp?: string;
   email?: string;
+  website?: string;
+  businessHours?: string;
   responsibleName?: string;
+  documentContact?: string;
   logoUrl?: string;
+  coverImageUrl?: string;
   primaryColor?: string;
   secondaryColor?: string;
   osPrefix?: string;
+  budgetPrefix?: string;
+  receiptPrefix?: string;
+  checklistPrefix?: string;
+  documentHeader?: string;
+  documentFooter?: string;
+  defaultServices?: string[];
+  initialEmployees?: { name: string; role: OrgRole; email?: string; phone?: string }[];
   planCode: PlanCode;
   isFounder?: boolean;
   status?: OrgStatus;
+  onboardingStatus?: OnboardingStatus;
+  saveAsDraft?: boolean;
+  implementationFeeAmount?: number;
+  implementationFeeStatus?: ImplementationFeeStatus;
   enabledModules?: ModuleKey[];
-  ownerName: string;
-  ownerUsername: string;
-  ownerEmail: string;
-  ownerPassword: string;
+  ownerName?: string;
+  ownerUsername?: string;
+  ownerEmail?: string;
+  ownerPassword?: string;
 }
 
 export function createOrganization(
@@ -528,12 +828,13 @@ export function createOrganization(
   organization: Organization;
   settings: OrganizationSettings;
   subscription: Subscription;
+  implementationFee: ImplementationFee;
   onboarding: OnboardingChecklist;
   owner: PublicSaasUser;
 } {
   const db = loadSaasDb();
-  const displayName = (input.displayName || '').trim();
-  if (!displayName) throw new Error('Nome de exibição da oficina é obrigatório.');
+  const displayName = (input.displayName || input.tradeName || '').trim();
+  if (!displayName) throw new Error('Nome de exibição ou nome fantasia da oficina é obrigatório.');
 
   const slug = normalizeSlug(input.slug || displayName);
   if (!slug || slug.length < 2) throw new Error('Código/slug da oficina inválido.');
@@ -541,15 +842,15 @@ export function createOrganization(
     throw new Error(`Já existe uma oficina com o código "${slug}".`);
   }
 
-  const ownerUsername = (input.ownerUsername || '').trim().toLowerCase().replace(/[^a-z0-9._\-]/g, '');
-  if (!ownerUsername || ownerUsername.length < 3) {
-    throw new Error('Usuário do proprietário inválido (mínimo 3 caracteres alfanuméricos).');
-  }
-  if (!input.ownerPassword || input.ownerPassword.length < 8) {
-    throw new Error('A senha inicial do proprietário deve ter pelo menos 8 caracteres.');
+  const isDraft = Boolean(input.saveAsDraft || input.status === 'DRAFT');
+  const rawUsername = (input.ownerUsername || `admin.${slug.replace(/-/g, '')}`).trim().toLowerCase().replace(/[^a-z0-9._\-]/g, '');
+  const ownerUsername = rawUsername.length >= 3 ? rawUsername : `owner.${crypto.randomBytes(2).toString('hex')}`;
+
+  if (!isDraft && (!input.ownerPassword || input.ownerPassword.length < 8)) {
+    throw new Error('A senha inicial do proprietário deve ter pelo menos 8 caracteres (ou salve como rascunho parcial).');
   }
 
-  const plan = getPlan(input.planCode);
+  const plan = getPlan(input.planCode || 'start');
   const isFounder = Boolean(input.isFounder || plan.code === 'founders');
   const currentFounders = Object.values(db.organizations).filter((o) => o.isFounder);
   if (isFounder && currentFounders.length >= 3) {
@@ -574,7 +875,7 @@ export function createOrganization(
     displayName,
     legalName: (input.legalName || displayName).trim(),
     cnpj: (input.cnpj || '').trim(),
-    status: input.status || (isFounder ? 'ACTIVE' : 'TRIAL'),
+    status: input.status || (isDraft ? 'DRAFT' : isFounder ? 'ACTIVE' : 'TRIAL'),
     planCode: isFounder ? 'founders' : plan.code,
     isFounder,
     founderSlot: isFounder ? currentFounders.length + 1 : null,
@@ -583,36 +884,44 @@ export function createOrganization(
     updatedAt: now
   };
 
-  const settings: OrganizationSettings = {
-    organizationId: orgId,
-    displayName,
-    legalName: organization.legalName,
-    tradeName: displayName,
-    cnpj: organization.cnpj,
-    ie: (input.ie || '').trim(),
-    im: (input.im || '').trim(),
-    address: (input.address || '').trim(),
-    cityState: (input.cityState || '').trim(),
-    phone: (input.phone || '').trim(),
-    email: (input.email || input.ownerEmail || '').trim(),
-    responsibleName: (input.responsibleName || input.ownerName || '').trim(),
-    logoUrl: (input.logoUrl || '').trim(),
-    primaryColor: /^#[0-9a-fA-F]{3,8}$/.test(input.primaryColor || '') ? input.primaryColor! : '#4f46e5',
-    secondaryColor: /^#[0-9a-fA-F]{3,8}$/.test(input.secondaryColor || '') ? input.secondaryColor! : '#0f172a',
-    documentHeader: `${displayName} — Ordem de Serviço & Laudo Técnico`,
-    documentFooter: `Obrigado pela preferência! • ${displayName}`,
-    osPrefix: (input.osPrefix || 'OS').trim().toUpperCase().slice(0, 8),
-    nextOsNumber: 1,
-    defaultVehicleTypes: ['Passeio', 'SUV', 'Picape', 'Utilitário', 'Moto'],
-    defaultServices: [
-      'Revisão preventiva',
-      'Troca de óleo e filtros',
-      'Diagnóstico eletrônico (Scanner)',
-      'Sistema de freios',
-      'Suspensão e alinhamento'
-    ],
-    updatedAt: now
-  };
+  const settings = normalizeSettingsRecord(
+    {
+      displayName,
+      tradeName: input.tradeName || displayName,
+      legalName: organization.legalName,
+      cnpj: organization.cnpj,
+      ie: input.ie || '',
+      im: input.im || '',
+      zipCode: input.zipCode || '',
+      street: input.street || '',
+      streetNumber: input.streetNumber || '',
+      complement: input.complement || '',
+      neighborhood: input.neighborhood || '',
+      city: input.city || '',
+      state: (input.state || '').toUpperCase().slice(0, 2),
+      address: input.address || '',
+      cityState: input.cityState || '',
+      phone: input.phone || '',
+      whatsapp: input.whatsapp || '',
+      email: input.email || input.ownerEmail || '',
+      website: input.website || '',
+      businessHours: input.businessHours || '',
+      responsibleName: input.responsibleName || input.ownerName || '',
+      documentContact: input.documentContact || '',
+      logoUrl: safeImageUrl(input.logoUrl, ''),
+      coverImageUrl: safeImageUrl(input.coverImageUrl, ''),
+      primaryColor: input.primaryColor,
+      secondaryColor: input.secondaryColor,
+      documentHeader: input.documentHeader || `${displayName} — Ordem de Serviço & Laudo Técnico`,
+      documentFooter: input.documentFooter || `Obrigado pela preferência! • ${displayName}`,
+      osPrefix: input.osPrefix || 'OS',
+      budgetPrefix: input.budgetPrefix || 'ORC',
+      receiptPrefix: input.receiptPrefix || 'REC',
+      checklistPrefix: input.checklistPrefix || 'CHK',
+      defaultServices: Array.isArray(input.defaultServices) && input.defaultServices.length > 0 ? input.defaultServices : undefined
+    },
+    organization
+  );
 
   const subscription: Subscription = {
     organizationId: orgId,
@@ -621,27 +930,34 @@ export function createOrganization(
     monthlyAmount: isFounder ? 0 : plan.monthlyPrice,
     isFounder,
     freeMonths: isFounder ? 12 : 0,
+    founderStartedAt: isFounder ? now : null,
+    founderEndsAt: isFounder ? addMonthsIso(nowDate, 12) : null,
     trialEndsAt: isFounder ? null : addMonthsIso(nowDate, 1),
     currentPeriodStart: now,
     currentPeriodEnd: isFounder ? addMonthsIso(nowDate, 12) : addMonthsIso(nowDate, 1),
+    provider: 'manual',
     notes: isFounder
       ? `Programa Fundadores (#${organization.founderSlot}/3) — 12 meses de gratuidade.`
-      : `Plano ${plan.name} criado durante o onboarding.`,
+      : `Plano ${plan.name} criado durante o cadastro${isDraft ? ' (rascunho)' : ''}.`,
     updatedAt: now
   };
 
-  const steps = {
-    ...DEFAULT_ONBOARDING_STEPS,
-    companyDataComplete: Boolean(organization.legalName && organization.cnpj && settings.address && settings.phone),
-    brandingConfigured: Boolean(settings.logoUrl || settings.primaryColor !== '#4f46e5'),
-    ownerAccountActive: true
-  };
+  const feeAmount =
+    typeof input.implementationFeeAmount === 'number' && input.implementationFeeAmount >= 0
+      ? input.implementationFeeAmount
+      : isFounder
+      ? 0
+      : 300;
+  const feeStatus: ImplementationFeeStatus =
+    input.implementationFeeStatus || (isFounder || feeAmount === 0 ? 'WAIVED' : 'PENDING');
 
-  const onboarding: OnboardingChecklist = {
+  const implementationFee: ImplementationFee = {
     organizationId: orgId,
-    steps,
-    progressPercent: calcProgress(steps),
-    notes: '',
+    amount: feeAmount,
+    status: feeStatus,
+    paymentMethod: isFounder ? 'Isento (Fundador)' : 'PIX',
+    paidAt: feeStatus === 'PAID' ? now : null,
+    notes: isFounder ? 'Isenção do Programa Fundadores.' : 'Taxa de implementação separada da mensalidade.',
     updatedAt: now
   };
 
@@ -649,20 +965,69 @@ export function createOrganization(
     id: `usr-${crypto.randomBytes(6).toString('hex')}`,
     organizationId: orgId,
     username: ownerUsername,
-    name: (input.ownerName || 'Proprietário').trim(),
+    name: (input.ownerName || input.responsibleName || 'Proprietário').trim(),
     email: (input.ownerEmail || settings.email || '').trim().toLowerCase(),
     role: 'Dono',
-    phone: settings.phone,
+    phone: settings.whatsapp || settings.phone,
     active: true,
-    passwordHash: hashPassword(input.ownerPassword),
-    mustResetPassword: false,
+    passwordHash: input.ownerPassword && input.ownerPassword.length >= 8
+      ? hashPassword(input.ownerPassword)
+      : createUnusablePasswordHash(),
+    mustResetPassword: !(input.ownerPassword && input.ownerPassword.length >= 8),
     createdAt: now,
+    updatedAt: now
+  };
+
+  const initialEmployeesList: Record<string, unknown>[] = [
+    {
+      id: owner.id,
+      name: owner.name,
+      role: owner.role,
+      email: owner.email,
+      phone: owner.phone || '',
+      status: 'Ativo'
+    }
+  ];
+  if (Array.isArray(input.initialEmployees)) {
+    for (const emp of input.initialEmployees.slice(0, 20)) {
+      if (!emp?.name?.trim()) continue;
+      initialEmployeesList.push({
+        id: `emp-${crypto.randomBytes(4).toString('hex')}`,
+        name: emp.name.trim(),
+        role: emp.role || 'Mecânico',
+        email: (emp.email || '').trim(),
+        phone: (emp.phone || '').trim(),
+        status: 'Ativo'
+      });
+    }
+  }
+
+  const steps: OnboardingChecklist['steps'] = {
+    ...DEFAULT_ONBOARDING_STEPS,
+    orgCreated: true,
+    companyDataComplete: Boolean(organization.legalName && organization.cnpj && (settings.street || settings.address) && (settings.phone || settings.whatsapp)),
+    brandingConfigured: Boolean(settings.logoUrl || settings.primaryColor !== '#4f46e5'),
+    documentsConfigured: Boolean(settings.osPrefix && settings.documentHeader),
+    ownerAccountActive: Boolean(input.ownerPassword && input.ownerPassword.length >= 8),
+    teamInvited: initialEmployeesList.length > 1,
+    servicesAndInventorySeeded: Array.isArray(input.defaultServices) && input.defaultServices.length > 0,
+    implementationFeeRecorded: true,
+    subscriptionLinked: true
+  };
+
+  const onboarding: OnboardingChecklist = {
+    organizationId: orgId,
+    status: input.onboardingStatus || (isDraft ? 'AWAITING_INFO' : isFounder ? 'ACTIVE' : 'CONFIGURING'),
+    steps,
+    progressPercent: calcProgress(steps),
+    notes: '',
     updatedAt: now
   };
 
   db.organizations[orgId] = organization;
   db.orgSettings[orgId] = settings;
   db.subscriptions[orgId] = subscription;
+  db.implementationFees[orgId] = implementationFee;
   db.onboarding[orgId] = onboarding;
   db.users[owner.id] = owner;
   db.orgData[orgId] = {
@@ -671,16 +1036,7 @@ export function createOrganization(
     orders: [],
     parts: [],
     suppliers: [],
-    employees: [
-      {
-        id: owner.id,
-        name: owner.name,
-        role: owner.role,
-        email: owner.email,
-        phone: owner.phone || '',
-        status: 'Ativo'
-      }
-    ],
+    employees: initialEmployeesList,
     budgets: [],
     checklists: [],
     appointments: [],
@@ -692,21 +1048,41 @@ export function createOrganization(
     fiscal_invoices: []
   };
 
+  // If fee > 0, also create initial billing payment record in ledger
+  if (feeAmount > 0 && feeStatus !== 'WAIVED') {
+    db.payments.unshift({
+      id: `pay-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      organizationId: orgId,
+      kind: 'IMPLEMENTATION_FEE',
+      description: `Taxa de implementação — ${organization.displayName}`,
+      amount: feeAmount,
+      status: feeStatus === 'PAID' ? 'APPROVED' : 'PENDING',
+      provider: 'manual',
+      paymentMethod: implementationFee.paymentMethod,
+      dueDate: addMonthsIso(nowDate, 0),
+      paidAt: feeStatus === 'PAID' ? now : null,
+      notes: 'Gerada automaticamente no cadastro da oficina.',
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
   recordAuditLog({
     scope: 'platform',
     organizationId: orgId,
     actorId: actor.id,
     actorName: actor.name,
     actorRole: 'PLATFORM_ADMIN',
-    action: 'ORGANIZATION_CREATED',
+    action: isDraft ? 'ORGANIZATION_DRAFT_CREATED' : 'ORGANIZATION_CREATED',
     target: `${organization.displayName} (${organization.slug})`,
-    details: `Plano: ${organization.planCode}${isFounder ? ' [Fundadora #' + organization.founderSlot + ']' : ''}, status: ${organization.status}.`
+    details: `Plano: ${organization.planCode}${isFounder ? ' [Fundadora #' + organization.founderSlot + ']' : ''}, status: ${organization.status}, implementação: R$ ${feeAmount.toFixed(2)}.`
   });
 
   return {
     organization,
     settings,
     subscription,
+    implementationFee,
     onboarding,
     owner: sanitizeUser(owner)
   };
@@ -740,7 +1116,7 @@ export function updateOrganization(
     org.cnpj = patch.cnpj.trim().slice(0, 32);
     if (db.orgSettings[orgId]) db.orgSettings[orgId].cnpj = org.cnpj;
   }
-  if (patch.status && ['TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED'].includes(patch.status)) {
+  if (patch.status && ['DRAFT', 'TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED'].includes(patch.status)) {
     org.status = patch.status;
   }
   if (typeof patch.suspensionReason === 'string') {
@@ -776,6 +1152,8 @@ export function updateSubscription(
     monthlyAmount?: number;
     notes?: string;
     isFounder?: boolean;
+    founderStartedAt?: string | null;
+    founderEndsAt?: string | null;
   },
   actor: { id: string; name: string }
 ): Subscription {
@@ -795,11 +1173,15 @@ export function updateSubscription(
       org.isFounder = true;
       org.founderSlot = foundersCount + 1;
       sub.freeMonths = 12;
-      sub.currentPeriodEnd = addMonthsIso(new Date(), 12);
+      sub.founderStartedAt = new Date().toISOString();
+      sub.founderEndsAt = addMonthsIso(new Date(), 12);
+      sub.currentPeriodEnd = sub.founderEndsAt;
     } else if (!wantsFounder && org.isFounder) {
       org.isFounder = false;
       org.founderSlot = null;
       sub.freeMonths = 0;
+      sub.founderStartedAt = null;
+      sub.founderEndsAt = null;
     }
     sub.planCode = wantsFounder ? 'founders' : plan.code;
     org.planCode = sub.planCode;
@@ -814,6 +1196,15 @@ export function updateSubscription(
   }
   if (typeof patch.notes === 'string') {
     sub.notes = patch.notes.trim().slice(0, 500);
+  }
+  if (patch.founderStartedAt !== undefined) {
+    sub.founderStartedAt = patch.founderStartedAt;
+  }
+  if (patch.founderEndsAt !== undefined) {
+    sub.founderEndsAt = patch.founderEndsAt;
+    if (patch.founderEndsAt && sub.isFounder) {
+      sub.currentPeriodEnd = patch.founderEndsAt;
+    }
   }
   sub.updatedAt = new Date().toISOString();
   org.updatedAt = sub.updatedAt;
@@ -835,20 +1226,214 @@ export function updateSubscription(
 export function updateOnboarding(
   orgId: string,
   stepsPatch: Partial<OnboardingChecklist['steps']>,
-  notes?: string
+  notes?: string,
+  status?: OnboardingStatus
 ): OnboardingChecklist {
   const db = loadSaasDb();
-  const ob = db.onboarding[orgId];
-  if (!ob) throw new Error('Checklist de implantação não encontrado.');
+  const org = db.organizations[orgId];
+  if (!org) throw new Error('Oficina não encontrada.');
+  const ob = normalizeOnboardingRecord(db.onboarding[orgId], org);
   ob.steps = {
     ...ob.steps,
-    ...stepsPatch
+    ...stepsPatch,
+    orgCreated: true
   };
+  if (status && VALID_ONBOARDING_STATUSES.includes(status)) {
+    ob.status = status;
+  }
   ob.progressPercent = calcProgress(ob.steps);
   if (typeof notes === 'string') ob.notes = notes.trim().slice(0, 500);
   ob.updatedAt = new Date().toISOString();
+  db.onboarding[orgId] = ob;
   persistSaasDb();
   return ob;
+}
+
+// ============================================================
+// IMPLEMENTATION FEE & PAYMENT LEDGER (Strictly isolated by orgId)
+// Separate from monthly subscription; ready for future Cakto webhook
+// ============================================================
+export function updateImplementationFee(
+  orgId: string,
+  patch: {
+    amount?: number;
+    status?: ImplementationFeeStatus;
+    paymentMethod?: string;
+    paidAt?: string | null;
+    externalReference?: string;
+    notes?: string;
+  },
+  actor: { id: string; name: string }
+): ImplementationFee {
+  const db = loadSaasDb();
+  const org = db.organizations[orgId];
+  if (!org) throw new Error('Oficina não encontrada.');
+  const fee = ensureImplementationFeeRecord(db, org);
+  if (typeof patch.amount === 'number' && patch.amount >= 0) fee.amount = Math.round(patch.amount * 100) / 100;
+  if (patch.status && ['PENDING', 'PAID', 'WAIVED'].includes(patch.status)) {
+    fee.status = patch.status;
+    if (patch.status === 'PAID' && !fee.paidAt) fee.paidAt = patch.paidAt || new Date().toISOString();
+    if (patch.status !== 'PAID') fee.paidAt = null;
+  }
+  if (typeof patch.paymentMethod === 'string') fee.paymentMethod = patch.paymentMethod.trim().slice(0, 60);
+  if (typeof patch.externalReference === 'string') fee.externalReference = patch.externalReference.trim().slice(0, 120);
+  if (typeof patch.notes === 'string') fee.notes = patch.notes.trim().slice(0, 400);
+  if (typeof patch.paidAt === 'string' && patch.paidAt) fee.paidAt = patch.paidAt;
+  fee.updatedAt = new Date().toISOString();
+  db.implementationFees[orgId] = fee;
+
+  if (db.onboarding[orgId]) {
+    db.onboarding[orgId].steps.implementationFeeRecorded = true;
+    db.onboarding[orgId].progressPercent = calcProgress(db.onboarding[orgId].steps);
+  }
+
+  recordAuditLog({
+    scope: 'platform',
+    organizationId: orgId,
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: 'PLATFORM_ADMIN',
+    action: 'IMPLEMENTATION_FEE_UPDATED',
+    target: `${org.displayName} (${org.slug})`,
+    details: `Taxa: R$ ${fee.amount.toFixed(2)} | Status: ${fee.status}`
+  });
+  return fee;
+}
+
+export function listOrgPayments(orgId: string): BillingPayment[] {
+  const db = loadSaasDb();
+  return db.payments
+    .filter((p) => p.organizationId === orgId)
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+export function createBillingPayment(
+  orgId: string,
+  input: {
+    kind: PaymentKind;
+    description: string;
+    amount: number;
+    status?: BillingPaymentStatus;
+    paymentMethod?: string;
+    dueDate?: string | null;
+    paidAt?: string | null;
+    externalId?: string;
+    notes?: string;
+  },
+  actor: { id: string; name: string }
+): BillingPayment {
+  const db = loadSaasDb();
+  const org = db.organizations[orgId];
+  if (!org) throw new Error('Oficina não encontrada.');
+  const amount = Math.round(Math.max(0, Number(input.amount) || 0) * 100) / 100;
+  if (amount <= 0) throw new Error('Informe um valor de pagamento maior que zero.');
+
+  const now = new Date().toISOString();
+  const status: BillingPaymentStatus =
+    input.status && ['PENDING', 'APPROVED', 'REFUSED', 'CANCELLED', 'OVERDUE'].includes(input.status)
+      ? input.status
+      : 'PENDING';
+
+  const payment: BillingPayment = {
+    id: `pay-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+    organizationId: orgId,
+    kind: input.kind === 'IMPLEMENTATION_FEE' ? 'IMPLEMENTATION_FEE' : 'SUBSCRIPTION',
+    description: (input.description || (input.kind === 'IMPLEMENTATION_FEE' ? 'Taxa de implementação' : 'Mensalidade AUREVON Auto')).trim().slice(0, 180),
+    amount,
+    status,
+    provider: 'manual',
+    paymentMethod: (input.paymentMethod || 'PIX').trim().slice(0, 60),
+    externalId: input.externalId ? String(input.externalId).trim().slice(0, 120) : undefined,
+    dueDate: input.dueDate || null,
+    paidAt: status === 'APPROVED' ? input.paidAt || now : null,
+    notes: (input.notes || '').trim().slice(0, 400),
+    createdAt: now,
+    updatedAt: now
+  };
+  db.payments.unshift(payment);
+
+  // Sync implementation fee status automatically when payment is approved
+  if (payment.kind === 'IMPLEMENTATION_FEE' && status === 'APPROVED') {
+    const fee = ensureImplementationFeeRecord(db, org);
+    fee.status = 'PAID';
+    fee.amount = amount;
+    fee.paidAt = payment.paidAt;
+    fee.paymentMethod = payment.paymentMethod;
+    fee.updatedAt = now;
+  }
+
+  recordAuditLog({
+    scope: 'platform',
+    organizationId: orgId,
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: 'PLATFORM_ADMIN',
+    action: 'BILLING_PAYMENT_RECORDED',
+    target: `${org.displayName} (${payment.kind})`,
+    details: `R$ ${payment.amount.toFixed(2)} | Status: ${payment.status} | Método: ${payment.paymentMethod}`
+  });
+  return payment;
+}
+
+export function updateBillingPaymentStatus(
+  orgId: string,
+  paymentId: string,
+  status: BillingPaymentStatus,
+  actor: { id: string; name: string },
+  notes?: string
+): BillingPayment {
+  const db = loadSaasDb();
+  const payment = db.payments.find((p) => p.id === paymentId && p.organizationId === orgId);
+  if (!payment) throw new Error('Pagamento não encontrado para esta oficina.');
+  if (!['PENDING', 'APPROVED', 'REFUSED', 'CANCELLED', 'OVERDUE'].includes(status)) {
+    throw new Error('Status de pagamento inválido.');
+  }
+  const now = new Date().toISOString();
+  payment.status = status;
+  if (status === 'APPROVED') payment.paidAt = payment.paidAt || now;
+  if (status !== 'APPROVED') payment.paidAt = null;
+  if (typeof notes === 'string') payment.notes = notes.trim().slice(0, 400);
+  payment.updatedAt = now;
+
+  if (payment.kind === 'IMPLEMENTATION_FEE' && status === 'APPROVED') {
+    const org = db.organizations[orgId];
+    if (org) {
+      const fee = ensureImplementationFeeRecord(db, org);
+      fee.status = 'PAID';
+      fee.paidAt = payment.paidAt;
+      fee.updatedAt = now;
+    }
+  }
+
+  recordAuditLog({
+    scope: 'platform',
+    organizationId: orgId,
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: 'PLATFORM_ADMIN',
+    action: 'BILLING_PAYMENT_STATUS_UPDATED',
+    target: payment.id,
+    details: `Novo status: ${status} | R$ ${payment.amount.toFixed(2)}`
+  });
+  return payment;
+}
+
+export function getOrgBillingSummary(orgId: string) {
+  const db = loadSaasDb();
+  const org = db.organizations[orgId];
+  if (!org) throw new Error('Oficina não encontrada.');
+  const subscription = normalizeSubscriptionRecord(db.subscriptions[orgId], org);
+  const implementationFee = ensureImplementationFeeRecord(db, org);
+  const payments = listOrgPayments(orgId);
+  const plan = getPlan(subscription.planCode);
+  return {
+    organizationId: orgId,
+    plan,
+    subscription,
+    implementationFee,
+    payments,
+    gatewayStatus: 'AWAITING_CAKTO_CONFIG' as const
+  };
 }
 
 // ============================================================
@@ -1113,23 +1698,37 @@ export function getPlatformOverview() {
   const db = loadSaasDb();
   const orgs = Object.values(db.organizations);
   const subs = Object.values(db.subscriptions);
+  const fees = Object.values(db.implementationFees);
+  const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
 
   const totalOrgs = orgs.length;
+  const draftOrgs = orgs.filter((o) => o.status === 'DRAFT').length;
   const activeOrgs = orgs.filter((o) => o.status === 'ACTIVE').length;
   const trialOrgs = orgs.filter((o) => o.status === 'TRIAL').length;
   const suspendedOrgs = orgs.filter((o) => o.status === 'SUSPENDED').length;
   const pastDueOrgs = orgs.filter((o) => o.status === 'PAST_DUE').length;
   const founderOrgs = orgs.filter((o) => o.isFounder).length;
+  const activeSubscriptions = subs.filter((s) => s.status === 'ACTIVE').length;
   const payingOrgs = subs.filter((s) => s.status === 'ACTIVE' && s.monthlyAmount > 0).length;
   const mrr = subs
     .filter((s) => s.status === 'ACTIVE' && !s.isFounder)
     .reduce((sum, s) => sum + (Number(s.monthlyAmount) || 0), 0);
 
+  const implementationRevenuePaid = fees
+    .filter((f) => f.status === 'PAID')
+    .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+  const implementationRevenuePending = fees
+    .filter((f) => f.status === 'PENDING')
+    .reduce((sum, f) => sum + (Number(f.amount) || 0), 0);
+  const newOrgsLast30Days = orgs.filter((o) => new Date(o.createdAt).getTime() >= thirtyDaysAgo).length;
+
   const detailedOrgs = orgs.map((o) => {
-    const settings = db.orgSettings[o.id];
-    const subscription = db.subscriptions[o.id];
-    const onboarding = db.onboarding[o.id];
+    const settings = normalizeSettingsRecord(db.orgSettings[o.id], o);
+    const subscription = normalizeSubscriptionRecord(db.subscriptions[o.id], o);
+    const implementationFee = ensureImplementationFeeRecord(db, o);
+    const onboarding = normalizeOnboardingRecord(db.onboarding[o.id], o);
     const usersCount = Object.values(db.users).filter((u) => u.organizationId === o.id).length;
+    const payments = listOrgPayments(o.id);
     const bucket = db.orgData[o.id] || {};
     const counts = {
       clients: Array.isArray(bucket.clients) ? bucket.clients.length : 0,
@@ -1139,23 +1738,10 @@ export function getPlatformOverview() {
     };
     return {
       organization: o,
-      settings: settings
-        ? {
-            displayName: settings.displayName,
-            legalName: settings.legalName,
-            cnpj: settings.cnpj,
-            cityState: settings.cityState,
-            phone: settings.phone,
-            email: settings.email,
-            responsibleName: settings.responsibleName,
-            primaryColor: settings.primaryColor,
-            secondaryColor: settings.secondaryColor,
-            logoUrl: settings.logoUrl,
-            address: settings.address,
-            osPrefix: settings.osPrefix
-          }
-        : null,
+      settings,
       subscription,
+      implementationFee,
+      paymentsCount: payments.length,
       onboarding,
       usersCount,
       counts
@@ -1165,19 +1751,25 @@ export function getPlatformOverview() {
   return {
     kpis: {
       totalOrgs,
+      draftOrgs,
       activeOrgs,
       trialOrgs,
       pastDueOrgs,
       suspendedOrgs,
+      activeSubscriptions,
       founderOrgs,
       founderSlotsAvailable: Math.max(0, 3 - founderOrgs),
       payingOrgs,
-      mrr
+      mrr,
+      implementationRevenuePaid,
+      implementationRevenuePending,
+      newOrgsLast30Days
     },
     organizations: detailedOrgs.sort(
       (a, b) => new Date(b.organization.createdAt).getTime() - new Date(a.organization.createdAt).getTime()
     ),
-    plans: db.plans
+    plans: db.plans,
+    gatewayStatus: 'AWAITING_CAKTO_CONFIG' as const
   };
 }
 
@@ -1444,3 +2036,240 @@ export function runIsolationSelfTest(actor: { id: string; name: string }): {
     checks
   };
 }
+
+/**
+ * Ensures an active organization and owner account exist for temporary
+ * passwordless direct access mode (when DISABLE_PASSWORDLESS_MODE !== 'true').
+ * Never stores plaintext passwords and keeps kaen_db.json strictly read-only.
+ */
+export function ensureDefaultOpenAccessOrg(requestedSlug?: string): {
+  organization: Organization;
+  settings: OrganizationSettings;
+  user: SaasUser;
+} {
+  const db = loadSaasDb();
+
+  let org: Organization | null = null;
+  if (requestedSlug) {
+    const norm = normalizeSlug(requestedSlug);
+    const matched = Object.values(db.organizations).find((o) => o.slug === norm);
+    if (matched) {
+      if (matched.status === 'SUSPENDED') {
+        throw new Error('Esta oficina está temporariamente suspensa pela AUREVON Technology.');
+      }
+      org = matched;
+    }
+  }
+  if (!org) {
+    org = Object.values(db.organizations).find((o) => o.status !== 'SUSPENDED') || null;
+  }
+  let newlyCreated = false;
+
+  if (!org) {
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
+    const orgId = 'org-oficina-principal';
+    const slug = 'oficina-principal';
+    const displayName = 'AUREVON Auto';
+
+    org = {
+      id: orgId,
+      slug,
+      displayName,
+      legalName: displayName,
+      cnpj: '',
+      status: 'ACTIVE',
+      planCode: 'founders',
+      isFounder: true,
+      founderSlot: 1,
+      enabledModules: [...ALL_MODULES],
+      createdAt: now,
+      updatedAt: now
+    };
+
+    const settings = normalizeSettingsRecord(
+      {
+        displayName,
+        legalName: displayName,
+        tradeName: displayName,
+        responsibleName: 'Administrador'
+      },
+      org
+    );
+
+    const subscription = normalizeSubscriptionRecord(
+      {
+        planCode: 'founders',
+        status: 'ACTIVE',
+        monthlyAmount: 0,
+        isFounder: true,
+        freeMonths: 12,
+        founderStartedAt: now,
+        founderEndsAt: addMonthsIso(nowDate, 12),
+        currentPeriodStart: now,
+        currentPeriodEnd: addMonthsIso(nowDate, 12),
+        notes: 'Ambiente inicial configurado para acesso direto temporário.'
+      },
+      org
+    );
+
+    const onboarding = normalizeOnboardingRecord(
+      {
+        status: 'ACTIVE',
+        steps: {
+          ...DEFAULT_ONBOARDING_STEPS,
+          ownerAccountActive: true
+        }
+      },
+      org
+    );
+
+    const owner: SaasUser = {
+      id: `usr-direct-${crypto.randomBytes(5).toString('hex')}`,
+      organizationId: orgId,
+      username: 'admin',
+      name: 'Administrador',
+      email: '',
+      role: 'Dono',
+      active: true,
+      passwordHash: createUnusablePasswordHash(),
+      mustResetPassword: false,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    db.organizations[orgId] = org;
+    db.orgSettings[orgId] = settings;
+    db.subscriptions[orgId] = subscription;
+    db.onboarding[orgId] = onboarding;
+    db.users[owner.id] = owner;
+    db.orgData[orgId] = {
+      clients: [],
+      vehicles: [],
+      orders: [],
+      parts: [],
+      suppliers: [],
+      employees: [
+        {
+          id: owner.id,
+          name: owner.name,
+          role: owner.role,
+          email: '',
+          phone: '',
+          status: 'Ativo'
+        }
+      ],
+      budgets: [],
+      checklists: [],
+      appointments: [],
+      boxes: [],
+      notifications: [],
+      admin_logs: [],
+      admin_accesses: [],
+      financial_records: [],
+      fiscal_invoices: []
+    };
+
+    newlyCreated = true;
+    persistSaasDb();
+
+    // Perform one-time read-only import from kaen_db.json if present (never mutates kaen_db.json)
+    if (fs.existsSync(LEGACY_KAEN_BACKUP_FILE)) {
+      try {
+        importLegacyKaenBackup(orgId, {
+          id: 'system-bootstrap',
+          name: 'Importação Inicial Somente Leitura'
+        });
+      } catch (err) {
+        console.warn('[AUREVON Store] Aviso ao importar backup legado inicial:', err);
+      }
+    }
+  }
+
+  let user =
+    Object.values(db.users).find(
+      (u) => u.organizationId === org!.id && u.active && u.role === 'Dono' && !u.mustResetPassword
+    ) ||
+    Object.values(db.users).find(
+      (u) => u.organizationId === org!.id && u.active && u.role === 'Dono'
+    ) ||
+    Object.values(db.users).find(
+      (u) => u.organizationId === org!.id && u.active && u.role === 'Gerente'
+    ) ||
+    Object.values(db.users).find((u) => u.organizationId === org!.id && u.active) ||
+    null;
+
+  if (!user) {
+    const now = new Date().toISOString();
+    user = {
+      id: `usr-direct-${crypto.randomBytes(5).toString('hex')}`,
+      organizationId: org.id,
+      username: 'admin',
+      name: 'Administrador',
+      email: '',
+      role: 'Dono',
+      active: true,
+      passwordHash: createUnusablePasswordHash(),
+      mustResetPassword: false,
+      createdAt: now,
+      updatedAt: now
+    };
+    db.users[user.id] = user;
+    persistSaasDb();
+  }
+
+  if (newlyCreated) {
+    recordAuditLog({
+      scope: 'platform',
+      organizationId: org.id,
+      actorId: 'system-bootstrap',
+      actorName: 'Sistema',
+      actorRole: 'SYSTEM',
+      action: 'DIRECT_ACCESS_ORG_CREATED',
+      target: org.displayName,
+      details: 'Oficina padrão criada para acesso temporário sem senha.'
+    });
+  }
+
+  let settings = getOrganizationSettings(org.id);
+  if (!settings) {
+    settings = normalizeSettingsRecord({ responsibleName: user.name }, org);
+    db.orgSettings[org.id] = settings;
+    persistSaasDb();
+  }
+  return { organization: org, settings, user };
+}
+
+/**
+ * Returns or creates the AUREVON Technology platform admin profile metadata
+ * for temporary passwordless access (no plaintext password is ever stored).
+ */
+export function ensureDefaultPlatformAdmin(): PlatformAdminAccount {
+  const db = loadSaasDb();
+  if (db.platformAdmins.length > 0) {
+    return db.platformAdmins[0];
+  }
+  const now = new Date().toISOString();
+  const admin: PlatformAdminAccount = {
+    id: `plat-direct-${crypto.randomBytes(5).toString('hex')}`,
+    email: 'admin@aurevon.tech',
+    name: 'AUREVON Technology',
+    passwordHash: createUnusablePasswordHash(),
+    createdAt: now,
+    updatedAt: now,
+    lastLoginAt: now
+  };
+  db.platformAdmins.push(admin);
+  recordAuditLog({
+    scope: 'platform',
+    organizationId: null,
+    actorId: 'system-bootstrap',
+    actorName: 'Sistema',
+    actorRole: 'SYSTEM',
+    action: 'PLATFORM_DIRECT_ADMIN_CREATED',
+    target: admin.email,
+    details: 'Perfil administrativo AUREVON criado para acesso temporário sem senha.'
+  });
+  return admin;
+}
+

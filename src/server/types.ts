@@ -1,12 +1,34 @@
-export type OrgStatus = 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED';
+export type OrgStatus = 'DRAFT' | 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED';
+
+export type OnboardingStatus =
+  | 'AWAITING_REGISTRATION'
+  | 'CONFIGURING'
+  | 'AWAITING_INFO'
+  | 'TESTING'
+  | 'COMPLETED'
+  | 'ACTIVE';
 
 export type PlanCode = 'founders' | 'start' | 'pro' | 'business';
 
 export type SubscriptionStatus = 'ACTIVE' | 'TRIAL' | 'PAST_DUE' | 'CANCELLED' | 'EXPIRED';
 
+export type ImplementationFeeStatus = 'PENDING' | 'PAID' | 'WAIVED';
+
+export type PaymentKind = 'SUBSCRIPTION' | 'IMPLEMENTATION_FEE';
+
+export type BillingPaymentStatus = 'PENDING' | 'APPROVED' | 'REFUSED' | 'CANCELLED' | 'OVERDUE';
+
 export type UserScope = 'platform' | 'organization';
 
-export type OrgRole = 'Dono' | 'Gerente' | 'Recepção' | 'Mecânico' | 'Estoque' | 'Funcionário';
+export type OrgRole =
+  | 'Dono'
+  | 'Gerente'
+  | 'Atendente'
+  | 'Recepção'
+  | 'Mecânico'
+  | 'Estoque'
+  | 'Financeiro'
+  | 'Funcionário';
 
 export type ModuleKey =
   | 'dashboard'
@@ -63,10 +85,8 @@ export const ALL_MODULES: ModuleKey[] = [
   'reviews',
   'after_sales',
   'whatsapp',
-  'aurevon_ai',
   'aurevon_motors',
-  'aurevon_hub',
-  'ai_assistant'
+  'aurevon_hub'
 ];
 
 export interface Plan {
@@ -94,6 +114,7 @@ export interface Organization {
   founderSlot?: number | null;
   enabledModules: ModuleKey[];
   suspensionReason?: string;
+  termsAcceptedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   legacyImport?: {
@@ -112,20 +133,70 @@ export interface OrganizationSettings {
   cnpj: string;
   ie: string;
   im: string;
+  // Structured address
+  zipCode: string;
+  street: string;
+  streetNumber: string;
+  complement: string;
+  neighborhood: string;
+  city: string;
+  state: string;
   address: string;
   cityState: string;
+  // Contacts & operational profile
   phone: string;
+  whatsapp: string;
   email: string;
+  website: string;
+  businessHours: string;
   responsibleName: string;
+  documentContact: string;
+  // Visual identity
   logoUrl: string;
+  coverImageUrl: string;
   primaryColor: string;
   secondaryColor: string;
+  // Documents & independent numbering
   documentHeader: string;
   documentFooter: string;
   osPrefix: string;
   nextOsNumber: number;
+  budgetPrefix: string;
+  nextBudgetNumber: number;
+  receiptPrefix: string;
+  nextReceiptNumber: number;
+  checklistPrefix: string;
+  nextChecklistNumber: number;
   defaultVehicleTypes: string[];
   defaultServices: string[];
+  updatedAt: string;
+}
+
+export interface ImplementationFee {
+  organizationId: string;
+  amount: number;
+  status: ImplementationFeeStatus;
+  paymentMethod: string;
+  paidAt: string | null;
+  externalReference?: string;
+  notes: string;
+  updatedAt: string;
+}
+
+export interface BillingPayment {
+  id: string;
+  organizationId: string;
+  kind: PaymentKind;
+  description: string;
+  amount: number;
+  status: BillingPaymentStatus;
+  provider: 'manual' | 'cakto_pending' | 'cakto';
+  paymentMethod: string;
+  externalId?: string;
+  dueDate: string | null;
+  paidAt: string | null;
+  notes: string;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -136,21 +207,30 @@ export interface Subscription {
   monthlyAmount: number;
   isFounder: boolean;
   freeMonths: number;
+  founderStartedAt: string | null;
+  founderEndsAt: string | null;
   trialEndsAt: string | null;
   currentPeriodStart: string;
   currentPeriodEnd: string;
+  provider: 'manual' | 'cakto_pending' | 'cakto';
+  externalSubscriptionId?: string;
   notes: string;
   updatedAt: string;
 }
 
 export interface OnboardingChecklist {
   organizationId: string;
+  status: OnboardingStatus;
   steps: {
+    orgCreated: boolean;
     companyDataComplete: boolean;
     brandingConfigured: boolean;
+    documentsConfigured: boolean;
     ownerAccountActive: boolean;
     teamInvited: boolean;
     servicesAndInventorySeeded: boolean;
+    implementationFeeRecorded: boolean;
+    subscriptionLinked: boolean;
     trainingCompleted: boolean;
     goLiveApproved: boolean;
   };
@@ -230,6 +310,7 @@ export interface PublicOrgBranding {
   slug: string;
   displayName: string;
   logoUrl: string;
+  coverImageUrl: string;
   primaryColor: string;
   secondaryColor: string;
   status: OrgStatus;
@@ -263,6 +344,9 @@ export interface SaasDatabase {
   organizations: Record<string, Organization>;
   orgSettings: Record<string, OrganizationSettings>;
   subscriptions: Record<string, Subscription>;
+  implementationFees: Record<string, ImplementationFee>;
+  payments: BillingPayment[];
+  processedWebhookEvents: Record<string, string>;
   onboarding: Record<string, OnboardingChecklist>;
   users: Record<string, SaasUser>;
   orgData: Record<string, Record<string, unknown>>;

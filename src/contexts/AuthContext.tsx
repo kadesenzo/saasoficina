@@ -1,5 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiFetch, setAuthToken } from '../lib/api';
+import {
+  orgApiFetch,
+  platformApiFetch,
+  scopedApiFetch,
+  setOrgAuthToken,
+  setPlatformAuthToken
+} from '../lib/api';
 
 export interface ActiveOrganization {
   id: string;
@@ -7,7 +13,7 @@ export interface ActiveOrganization {
   displayName: string;
   legalName: string;
   cnpj: string;
-  status: 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED';
+  status: 'DRAFT' | 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED';
   planCode: 'founders' | 'start' | 'pro' | 'business';
   isFounder: boolean;
   founderSlot?: number | null;
@@ -25,18 +31,36 @@ export interface ActiveOrgSettings {
   cnpj: string;
   ie: string;
   im: string;
+  zipCode?: string;
+  street?: string;
+  streetNumber?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
   address: string;
   cityState: string;
   phone: string;
+  whatsapp?: string;
   email: string;
+  website?: string;
+  businessHours?: string;
   responsibleName: string;
+  documentContact?: string;
   logoUrl: string;
+  coverImageUrl?: string;
   primaryColor: string;
   secondaryColor: string;
   documentHeader: string;
   documentFooter: string;
   osPrefix: string;
   nextOsNumber: number;
+  budgetPrefix?: string;
+  nextBudgetNumber?: number;
+  receiptPrefix?: string;
+  nextReceiptNumber?: number;
+  checklistPrefix?: string;
+  nextChecklistNumber?: number;
   defaultVehicleTypes: string[];
   defaultServices: string[];
   updatedAt: string;
@@ -67,119 +91,229 @@ export interface PublicOrgSummary {
 
 interface AuthContextValue {
   loading: boolean;
+  // Strictly isolated Workshop (Organization) session
   session: AuthSessionUser | null;
   organization: ActiveOrganization | null;
   settings: ActiveOrgSettings | null;
+  // Strictly isolated AUREVON Platform Admin session
+  platformSession: AuthSessionUser | null;
   platformAdminConfigured: boolean;
+  passwordlessMode: boolean;
   publicOrganizations: PublicOrgSummary[];
+  // Workshop actions
+  enterDirect: (orgSlug?: string) => Promise<AuthSessionUser>;
   loginWorkshop: (params: { orgSlug: string; username: string; password: string }) => Promise<AuthSessionUser>;
-  loginPlatformAdmin: (params: { email: string; password: string }) => Promise<AuthSessionUser>;
-  setupPlatformAdmin: (params: { email: string; name: string; password: string }) => Promise<AuthSessionUser>;
   changePassword: (params: { currentPassword: string; newPassword: string }) => Promise<void>;
   updateLocalSettings: (next: ActiveOrgSettings) => void;
-  refreshSession: () => Promise<void>;
-  refreshPublicStatus: () => Promise<void>;
+  refreshOrgSession: () => Promise<boolean>;
+  logoutWorkshop: () => Promise<void>;
+  // Platform actions
+  enterPlatformDirect: () => Promise<AuthSessionUser>;
+  loginPlatformAdmin: (params: { email: string; password: string }) => Promise<AuthSessionUser>;
+  setupPlatformAdmin: (params: { email: string; name: string; password: string }) => Promise<AuthSessionUser>;
+  refreshPlatformSession: () => Promise<boolean>;
+  logoutPlatform: () => Promise<void>;
+  // Legacy alias strictly mapped to workshop logout
   logout: () => Promise<void>;
+  refreshSession: () => Promise<void>;
+  refreshPublicStatus: () => Promise<boolean>;
   isModuleEnabled: (moduleKey: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function applyBrandTheme(settings: ActiveOrgSettings | null) {
+export function applyOrgBrandTheme(settings: ActiveOrgSettings | null) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  const primary = settings?.primaryColor && /^#[0-9a-fA-F]{3,8}$/.test(settings.primaryColor)
-    ? settings.primaryColor
-    : '#4f46e5';
-  const secondary = settings?.secondaryColor && /^#[0-9a-fA-F]{3,8}$/.test(settings.secondaryColor)
-    ? settings.secondaryColor
-    : '#0f172a';
+  const primary =
+    settings?.primaryColor && /^#[0-9a-fA-F]{3,8}$/.test(settings.primaryColor)
+      ? settings.primaryColor
+      : '#4f46e5';
+  const secondary =
+    settings?.secondaryColor && /^#[0-9a-fA-F]{3,8}$/.test(settings.secondaryColor)
+      ? settings.secondaryColor
+      : '#0f172a';
   root.style.setProperty('--brand-primary', primary);
   root.style.setProperty('--brand-secondary', secondary);
 }
 
+export function resetPlatformBrandTheme() {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.style.setProperty('--brand-primary', '#6366f1');
+  root.style.setProperty('--brand-secondary', '#020617');
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState<AuthSessionUser | null>(null);
+
+  // Environment 2: Workshop (organization) state
+  const [orgSession, setOrgSession] = useState<AuthSessionUser | null>(null);
   const [organization, setOrganization] = useState<ActiveOrganization | null>(null);
   const [settings, setSettings] = useState<ActiveOrgSettings | null>(null);
+
+  // Environment 1: AUREVON Technology (platform) state
+  const [platformSession, setPlatformSession] = useState<AuthSessionUser | null>(null);
+
   const [platformAdminConfigured, setPlatformAdminConfigured] = useState(false);
+  const [passwordlessMode, setPasswordlessMode] = useState(false);
   const [publicOrganizations, setPublicOrganizations] = useState<PublicOrgSummary[]>([]);
 
   const refreshPublicStatus = useCallback(async () => {
     try {
-      const data = await apiFetch<{
+      const data = await scopedApiFetch<{
         platformAdminConfigured: boolean;
+        passwordlessMode?: boolean;
         publicOrganizations: PublicOrgSummary[];
-      }>('/api/auth/status');
+      }>('/api/auth/status', 'public');
       setPlatformAdminConfigured(Boolean(data.platformAdminConfigured));
+      setPasswordlessMode(Boolean(data.passwordlessMode));
       setPublicOrganizations(Array.isArray(data.publicOrganizations) ? data.publicOrganizations : []);
+      return Boolean(data.passwordlessMode);
     } catch {
-      // ignore non-fatal public status error
+      return false;
     }
   }, []);
 
-  const refreshSession = useCallback(async () => {
+  const refreshOrgSession = useCallback(async () => {
     try {
-      const data = await apiFetch<{
-        scope: 'platform' | 'organization';
+      const data = await orgApiFetch<{
+        scope: 'organization';
         session: AuthSessionUser;
-        organization?: ActiveOrganization;
-        settings?: ActiveOrgSettings;
-      }>('/api/auth/me');
-      setSession(data.session);
-      setOrganization(data.organization || null);
+        organization: ActiveOrganization;
+        settings: ActiveOrgSettings;
+      }>('/api/auth/me?scope=organization');
+      if (data.scope !== 'organization' || !data.organization) {
+        throw new Error('Sessão inválida para oficina.');
+      }
+      setOrgSession(data.session);
+      setOrganization(data.organization);
       setSettings(data.settings || null);
-      applyBrandTheme(data.settings || null);
+      return true;
     } catch {
-      setSession(null);
+      setOrgSession(null);
       setOrganization(null);
       setSettings(null);
-      applyBrandTheme(null);
+      return false;
     }
   }, []);
 
+  const refreshPlatformSession = useCallback(async () => {
+    try {
+      const data = await platformApiFetch<{
+        scope: 'platform';
+        session: AuthSessionUser;
+      }>('/api/auth/me?scope=platform');
+      if (data.scope !== 'platform') {
+        throw new Error('Sessão inválida para plataforma.');
+      }
+      setPlatformSession(data.session);
+      return true;
+    } catch {
+      setPlatformSession(null);
+      return false;
+    }
+  }, []);
+
+  const enterDirect = useCallback(async (orgSlug?: string) => {
+    const data = await scopedApiFetch<{
+      token: string;
+      session: AuthSessionUser;
+      organization: ActiveOrganization;
+      settings: ActiveOrgSettings;
+    }>('/api/auth/enter-direct', 'public', {
+      method: 'POST',
+      body: JSON.stringify(orgSlug ? { orgSlug } : {})
+    });
+    setOrgAuthToken(data.token);
+    setOrgSession(data.session);
+    setOrganization(data.organization);
+    setSettings(data.settings);
+    applyOrgBrandTheme(data.settings);
+    return data.session;
+  }, []);
+
+  const enterPlatformDirect = useCallback(async () => {
+    const data = await scopedApiFetch<{
+      token: string;
+      session: AuthSessionUser;
+    }>('/api/auth/enter-platform-direct', 'public', { method: 'POST' });
+    setPlatformAuthToken(data.token);
+    setPlatformSession(data.session);
+    resetPlatformBrandTheme();
+    return data.session;
+  }, []);
+
+  // Bootstrap each environment independently based on active route
   useEffect(() => {
     let active = true;
     (async () => {
-      await refreshPublicStatus();
+      const isPasswordless = await refreshPublicStatus();
       if (!active) return;
-      await refreshSession();
+
+      const hashPath = (window.location.hash || '').replace(/^#/, '');
+      const onPlatformRoute =
+        hashPath.startsWith('/admin') || hashPath.startsWith('/aurevon-admin');
+
+      const [hasOrg, hasPlatform] = await Promise.all([
+        refreshOrgSession(),
+        refreshPlatformSession()
+      ]);
+      if (!active) return;
+
+      if (isPasswordless) {
+        if (onPlatformRoute && !hasPlatform) {
+          try {
+            await enterPlatformDirect();
+          } catch {
+            // fallback to platform login screen
+          }
+        } else if (!onPlatformRoute && !hasOrg && hashPath !== '/login') {
+          try {
+            await enterDirect();
+          } catch {
+            // fallback to workshop login screen
+          }
+        }
+      }
       if (active) setLoading(false);
     })();
     return () => {
       active = false;
     };
-  }, [refreshPublicStatus, refreshSession]);
+  }, [refreshPublicStatus, refreshOrgSession, refreshPlatformSession, enterDirect, enterPlatformDirect]);
 
-  const loginWorkshop = useCallback(async (params: { orgSlug: string; username: string; password: string }) => {
-    const data = await apiFetch<{
-      token: string;
-      session: AuthSessionUser;
-      organization: ActiveOrganization;
-      settings: ActiveOrgSettings;
-    }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({
-        mode: 'workshop',
-        orgSlug: params.orgSlug.trim().toLowerCase(),
-        username: params.username.trim(),
-        password: params.password
-      })
-    });
-    setAuthToken(data.token);
-    setSession(data.session);
-    setOrganization(data.organization);
-    setSettings(data.settings);
-    applyBrandTheme(data.settings);
-    return data.session;
-  }, []);
+  const loginWorkshop = useCallback(
+    async (params: { orgSlug: string; username: string; password: string }) => {
+      const data = await scopedApiFetch<{
+        token: string;
+        session: AuthSessionUser;
+        organization: ActiveOrganization;
+        settings: ActiveOrgSettings;
+      }>('/api/auth/login', 'public', {
+        method: 'POST',
+        body: JSON.stringify({
+          mode: 'workshop',
+          orgSlug: params.orgSlug.trim().toLowerCase(),
+          username: params.username.trim(),
+          password: params.password
+        })
+      });
+      setOrgAuthToken(data.token);
+      setOrgSession(data.session);
+      setOrganization(data.organization);
+      setSettings(data.settings);
+      applyOrgBrandTheme(data.settings);
+      return data.session;
+    },
+    []
+  );
 
   const loginPlatformAdmin = useCallback(async (params: { email: string; password: string }) => {
-    const data = await apiFetch<{
+    const data = await scopedApiFetch<{
       token: string;
       session: AuthSessionUser;
-    }>('/api/auth/login', {
+    }>('/api/auth/login', 'public', {
       method: 'POST',
       body: JSON.stringify({
         mode: 'platform',
@@ -187,57 +321,90 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         password: params.password
       })
     });
-    setAuthToken(data.token);
-    setSession(data.session);
-    setOrganization(null);
-    setSettings(null);
-    applyBrandTheme(null);
+    setPlatformAuthToken(data.token);
+    setPlatformSession(data.session);
+    resetPlatformBrandTheme();
     return data.session;
   }, []);
 
-  const setupPlatformAdmin = useCallback(async (params: { email: string; name: string; password: string }) => {
-    const data = await apiFetch<{
-      token: string;
-      session: AuthSessionUser;
-    }>('/api/auth/setup-platform-admin', {
-      method: 'POST',
-      body: JSON.stringify(params)
-    });
-    setAuthToken(data.token);
-    setSession(data.session);
-    setPlatformAdminConfigured(true);
-    setOrganization(null);
-    setSettings(null);
-    return data.session;
-  }, []);
+  const setupPlatformAdmin = useCallback(
+    async (params: { email: string; name: string; password: string }) => {
+      const data = await scopedApiFetch<{
+        token: string;
+        session: AuthSessionUser;
+      }>('/api/auth/setup-platform-admin', 'public', {
+        method: 'POST',
+        body: JSON.stringify(params)
+      });
+      setPlatformAuthToken(data.token);
+      setPlatformSession(data.session);
+      setPlatformAdminConfigured(true);
+      resetPlatformBrandTheme();
+      return data.session;
+    },
+    []
+  );
 
-  const changePassword = useCallback(async (params: { currentPassword: string; newPassword: string }) => {
-    const data = await apiFetch<{ token: string }>('/api/auth/change-password', {
-      method: 'POST',
-      body: JSON.stringify(params)
-    });
-    if (data.token) setAuthToken(data.token);
-    setSession((prev) => (prev ? { ...prev, mustResetPassword: false } : prev));
-  }, []);
+  const changePassword = useCallback(
+    async (params: { currentPassword: string; newPassword: string }) => {
+      const data = await orgApiFetch<{ token: string }>('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify(params)
+      });
+      if (data.token) setOrgAuthToken(data.token);
+      setOrgSession((prev) => (prev ? { ...prev, mustResetPassword: false } : prev));
+    },
+    []
+  );
 
   const updateLocalSettings = useCallback((next: ActiveOrgSettings) => {
     setSettings(next);
-    applyBrandTheme(next);
+    setOrganization((prev) =>
+      prev && prev.id === next.organizationId
+        ? {
+            ...prev,
+            displayName: next.displayName,
+            legalName: next.legalName,
+            cnpj: next.cnpj
+          }
+        : prev
+    );
+    applyOrgBrandTheme(next);
   }, []);
 
-  const logout = useCallback(async () => {
+  const logoutWorkshop = useCallback(async () => {
     try {
-      await apiFetch('/api/auth/logout', { method: 'POST' });
+      await orgApiFetch('/api/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ scope: 'organization' })
+      });
     } catch {
-      // ignore logout transport error
+      // ignore transport error
     }
-    setAuthToken(null);
-    setSession(null);
+    setOrgAuthToken(null);
+    setOrgSession(null);
     setOrganization(null);
     setSettings(null);
-    applyBrandTheme(null);
     await refreshPublicStatus();
   }, [refreshPublicStatus]);
+
+  const logoutPlatform = useCallback(async () => {
+    try {
+      await platformApiFetch('/api/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ scope: 'platform' })
+      });
+    } catch {
+      // ignore transport error
+    }
+    setPlatformAuthToken(null);
+    setPlatformSession(null);
+    await refreshPublicStatus();
+  }, [refreshPublicStatus]);
+
+  const refreshSession = useCallback(async () => {
+    await Promise.all([refreshOrgSession(), refreshPlatformSession()]);
+  }, [refreshOrgSession, refreshPlatformSession]);
 
   const isModuleEnabled = useCallback(
     (moduleKey: string) => {
@@ -252,19 +419,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         loading,
-        session,
+        session: orgSession,
         organization,
         settings,
+        platformSession,
         platformAdminConfigured,
+        passwordlessMode,
         publicOrganizations,
+        enterDirect,
         loginWorkshop,
-        loginPlatformAdmin,
-        setupPlatformAdmin,
         changePassword,
         updateLocalSettings,
+        refreshOrgSession,
+        logoutWorkshop,
+        enterPlatformDirect,
+        loginPlatformAdmin,
+        setupPlatformAdmin,
+        refreshPlatformSession,
+        logoutPlatform,
+        logout: logoutWorkshop,
         refreshSession,
         refreshPublicStatus,
-        logout,
         isModuleEnabled
       }}
     >

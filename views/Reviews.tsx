@@ -4,6 +4,7 @@ import {
   ExternalLink, Search, Plus, ThumbsUp, Heart, Sparkles, X
 } from 'lucide-react';
 import { CustomerReview, ServiceOrder, UserSession } from '../types';
+import { useAuth } from '../src/contexts/AuthContext';
 
 interface ReviewsProps {
   session?: UserSession;
@@ -49,11 +50,13 @@ export const Reviews: React.FC<ReviewsProps> = ({ session, syncData }) => {
   const [feedback, setFeedback] = useState('');
   const [source, setSource] = useState<CustomerReview['source']>('Google');
 
-  const tenant = session?.username || 'rafael';
+  const { organization, settings } = useAuth();
+  const brandName = settings?.tradeName || settings?.displayName || organization?.displayName || 'Oficina';
+  const tenant = organization?.id || session?.username || '';
 
   useEffect(() => {
     const loadData = () => {
-      const saved = localStorage.getItem(`kaenpro_${tenant}_reviews`) || localStorage.getItem('kaenpro_rafael_reviews');
+      const saved = localStorage.getItem(`kaenpro_${tenant}_reviews`);
       if (saved) {
         try { setReviews(JSON.parse(saved)); } catch (e) { setReviews(INITIAL_REVIEWS); }
       } else {
@@ -61,7 +64,7 @@ export const Reviews: React.FC<ReviewsProps> = ({ session, syncData }) => {
         localStorage.setItem(`kaenpro_${tenant}_reviews`, JSON.stringify(INITIAL_REVIEWS));
       }
 
-      const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`) || localStorage.getItem('kaenpro_rafael_orders');
+      const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`);
       if (savedOrders) {
         try { setOrders(JSON.parse(savedOrders)); } catch (e) {}
       }
@@ -91,7 +94,6 @@ export const Reviews: React.FC<ReviewsProps> = ({ session, syncData }) => {
     const updated = [newRev, ...reviews];
     setReviews(updated);
     localStorage.setItem(`kaenpro_${tenant}_reviews`, JSON.stringify(updated));
-    localStorage.setItem(`kaenpro_rafael_reviews`, JSON.stringify(updated));
     if (syncData) await syncData('reviews', updated);
     window.dispatchEvent(new CustomEvent('kaen_storage_updated'));
     setShowModal(false);
@@ -100,7 +102,7 @@ export const Reviews: React.FC<ReviewsProps> = ({ session, syncData }) => {
 
   const handleSendRequestWhatsApp = (client: { name: string; phone?: string; vehicle?: string }) => {
     const cleanPhone = (client.phone || '').replace(/\D/g, '');
-    const text = `Olá, *${client.name}*! 👋\n\nAqui é da *MM Car Auto Center*.\nEsperamos que seu *${client.vehicle || 'veículo'}* esteja com desempenho impecável após os serviços realizados!\n\nSua opinião é fundamental para nossa equipe. Poderia nos avaliar com 5 estrelas no Google? Leva menos de 30 segundos e nos ajuda muito:\n⭐⭐⭐⭐⭐ https://g.page/r/mmcar-auto-center/review\n\nMuito obrigado pela confiança!`;
+    const text = `Olá, *${client.name}*! 👋\n\nAqui é da *${brandName}*.\nEsperamos que seu *${client.vehicle || 'veículo'}* esteja com desempenho impecável após os serviços realizados!\n\nSua opinião é fundamental para nossa equipe. Poderia nos avaliar? Leva menos de 30 segundos e nos ajuda muito!\n\nMuito obrigado pela confiança!`;
     const url = cleanPhone.length >= 10 ? `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank');
   };

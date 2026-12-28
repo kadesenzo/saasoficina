@@ -51,7 +51,7 @@ export enum SyncStatus {
   ERROR = 'Error'
 }
 
-export type UserRole = 'Dono' | 'Gerente' | 'Recepção' | 'Mecânico' | 'Estoque' | 'Funcionário';
+export type UserRole = 'Dono' | 'Gerente' | 'Atendente' | 'Recepção' | 'Mecânico' | 'Estoque' | 'Financeiro' | 'Funcionário';
 
 export interface UserSession {
   username: string;

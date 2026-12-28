@@ -26,6 +26,7 @@ import {
   appendAuditLog
 } from '../src/utils/workshopHelpers';
 import Invoice from '../components/Invoice';
+import { useAuth } from '../src/contexts/AuthContext';
 
 interface FiscalProps {
   session?: UserSession;
@@ -33,11 +34,13 @@ interface FiscalProps {
 }
 
 const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
-  const tenant = session?.username || 'rafael';
+  const { organization, settings } = useAuth();
+  const brandName = settings?.tradeName || settings?.displayName || organization?.displayName || 'Oficina';
+  const tenant = organization?.id || session?.username || '';
   const activeUser = session?.activeUser || session?.username || 'Diretoria';
 
   const [activeTab, setActiveTab] = useState<'NOTAS' | 'EMPRESA'>('NOTAS');
-  const [config, setConfig] = useState<FiscalConfig>(() => loadMMCarFiscalConfig(tenant));
+  const [config, setConfig] = useState<FiscalConfig>(() => loadMMCarFiscalConfig(tenant, settings));
   const [documents, setDocuments] = useState<FiscalDocument[]>([]);
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -55,7 +58,7 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
   const invoiceRef = useRef<HTMLDivElement>(null);
 
   const loadAll = () => {
-    setConfig(loadMMCarFiscalConfig(tenant));
+    setConfig(loadMMCarFiscalConfig(tenant, settings));
     setDocuments(readWorkshopData<FiscalDocument[]>(tenant, 'fiscal_documents', []));
     setOrders(readWorkshopData<ServiceOrder[]>(tenant, 'orders', []));
   };
@@ -84,7 +87,7 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
       updated.tradeName,
       `CNPJ ${updated.cnpj} • ${updated.address || ''}`
     );
-    setSaveMessage('Dados da MM Car salvos e aplicados em todas as notas!');
+    setSaveMessage(`Dados de ${brandName} salvos e aplicados em todas as notas!`);
     setTimeout(() => setSaveMessage(''), 4000);
   };
 
@@ -211,7 +214,7 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
             <span>Central Fiscal & Comprovantes de OS</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white mt-1 italic">
-            Notas MM Car Auto Center
+            Notas — {brandName}
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
             {config.companyName} • CNPJ {config.cnpj} • {config.address}
@@ -237,7 +240,7 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
                 : 'bg-zinc-900 text-zinc-400 hover:text-white border border-white/10'
             }`}
           >
-            <Building2 size={15} /> Dados MM Car na Nota
+            <Building2 size={15} /> Dados da Empresa na Nota
           </button>
           <button
             onClick={() => setShowEmitModal(true)}
@@ -340,7 +343,7 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
                           onClick={() => setPreviewOrder(linkedOs)}
                           className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white text-white hover:text-black text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
                         >
-                          <FileText size={14} /> Ver Nota MM Car
+                          <FileText size={14} /> Ver Nota
                         </button>
                       )}
                     </div>
@@ -398,7 +401,7 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
             <div>
               <h2 className="text-lg font-black uppercase text-white flex items-center gap-2">
                 <ShieldCheck size={18} className="text-[#FF2D55]" />
-                Informações da MM Car Auto Center nas Notas
+                Informações de {brandName} nas Notas
               </h2>
               <p className="text-xs text-zinc-400 mt-0.5">
                 Todos os dados preenchidos abaixo aparecem automaticamente no cabeçalho, rodapé e laudos das notas.
@@ -542,7 +545,7 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
               type="submit"
               className="px-6 py-3.5 rounded-2xl bg-[#FF2D55] hover:bg-[#ff1744] text-white text-xs font-black uppercase tracking-widest flex items-center gap-2 shadow-lg shadow-[#FF2D55]/30 cursor-pointer"
             >
-              <Save size={16} /> Salvar Dados da MM Car
+              <Save size={16} /> Salvar Dados Fiscais
             </button>
           </div>
         </form>
@@ -638,7 +641,7 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
                 type="submit"
                 className="w-full py-4 rounded-2xl bg-[#FF2D55] hover:bg-[#ff1744] text-white text-xs font-black uppercase tracking-widest cursor-pointer"
               >
-                Autorizar e Gerar Nota MM Car
+                Autorizar e Gerar Nota
               </button>
             </form>
           </div>

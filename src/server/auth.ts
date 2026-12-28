@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import type { AuthContextInfo, AuthSessionPayload } from './types';
+import type { AuthContextInfo, AuthSessionPayload, UserScope } from './types';
 
-export const SESSION_COOKIE_NAME = 'aurevon_session';
+export const PLATFORM_COOKIE_NAME = 'aurevon_platform_session';
+export const ORG_COOKIE_NAME = 'aurevon_org_session';
+export const LEGACY_SESSION_COOKIE_NAME = 'aurevon_session';
 const DEFAULT_SESSION_TTL_SEC = 60 * 60 * 12; // 12 hours
 
 // Use environment secret when provided; otherwise generate a strong ephemeral key in memory.
@@ -141,10 +143,21 @@ function isSecureRequest(req: Request): boolean {
   return false;
 }
 
-export function setSessionCookie(req: Request, res: Response, token: string, maxAgeSec = DEFAULT_SESSION_TTL_SEC): void {
+function getCookieNameForScope(scope: UserScope): string {
+  return scope === 'platform' ? PLATFORM_COOKIE_NAME : ORG_COOKIE_NAME;
+}
+
+export function setSessionCookie(
+  req: Request,
+  res: Response,
+  token: string,
+  scope: UserScope,
+  maxAgeSec = DEFAULT_SESSION_TTL_SEC
+): void {
   const secure = isSecureRequest(req);
+  const cookieName = getCookieNameForScope(scope);
   const attrs = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    `${cookieName}=${encodeURIComponent(token)}`,
     'Path=/',
     'HttpOnly',
     `Max-Age=${maxAgeSec}`
@@ -154,34 +167,59 @@ export function setSessionCookie(req: Request, res: Response, token: string, max
   } else {
     attrs.push('SameSite=Lax');
   }
-  res.setHeader('Set-Cookie', attrs.join('; '));
+  res.append('Set-Cookie', attrs.join('; '));
 }
 
-export function clearSessionCookie(req: Request, res: Response): void {
+export function clearSessionCookie(req: Request, res: Response, scope?: UserScope): void {
   const secure = isSecureRequest(req);
-  const attrs = [
-    `${SESSION_COOKIE_NAME}=`,
-    'Path=/',
-    'HttpOnly',
-    'Max-Age=0'
-  ];
-  if (secure) {
-    attrs.push('Secure', 'SameSite=None', 'Partitioned');
-  } else {
-    attrs.push('SameSite=Lax');
+  const names = scope
+    ? [getCookieNameForScope(scope), LEGACY_SESSION_COOKIE_NAME]
+    : [PLATFORM_COOKIE_NAME, ORG_COOKIE_NAME, LEGACY_SESSION_COOKIE_NAME];
+
+  for (const cookieName of names) {
+    const attrs = [
+      `${cookieName}=`,
+      'Path=/',
+      'HttpOnly',
+      'Max-Age=0'
+    ];
+    if (secure) {
+      attrs.push('Secure', 'SameSite=None', 'Partitioned');
+    } else {
+      attrs.push('SameSite=Lax');
+    }
+    res.append('Set-Cookie', attrs.join('; '));
   }
-  res.setHeader('Set-Cookie', attrs.join('; '));
 }
 
-export function extractAuthToken(req: Request): { token: string; via: 'bearer' | 'cookie' } | null {
+export function extractAuthToken(
+  req: Request,
+  expectedScope?: UserScope
+): { token: string; via: 'bearer' | 'cookie' } | null {
   const authHeader = String(req.headers.authorization || '').trim();
   if (authHeader.toLowerCase().startsWith('bearer ')) {
     const token = authHeader.slice(7).trim();
     if (token) return { token, via: 'bearer' };
   }
   const cookies = parseCookies(req);
-  if (cookies[SESSION_COOKIE_NAME]) {
-    return { token: cookies[SESSION_COOKIE_NAME], via: 'cookie' };
+  if (expectedScope === 'platform') {
+    if (cookies[PLATFORM_COOKIE_NAME]) {
+      return { token: cookies[PLATFORM_COOKIE_NAME], via: 'cookie' };
+    }
+    return null;
+  }
+  if (expectedScope === 'organization') {
+    if (cookies[ORG_COOKIE_NAME]) {
+      return { token: cookies[ORG_COOKIE_NAME], via: 'cookie' };
+    }
+    return null;
+  }
+  // When no explicit scope is required, prefer org then platform
+  if (cookies[ORG_COOKIE_NAME]) {
+    return { token: cookies[ORG_COOKIE_NAME], via: 'cookie' };
+  }
+  if (cookies[PLATFORM_COOKIE_NAME]) {
+    return { token: cookies[PLATFORM_COOKIE_NAME], via: 'cookie' };
   }
   return null;
 }
@@ -223,15 +261,33 @@ export interface AuthMiddlewareDeps {
 }
 
 export function createAuthMiddlewares(deps: AuthMiddlewareDeps) {
-  function attachAuth(req: AuthenticatedRequest, res: Response): boolean {
-    const extracted = extractAuthToken(req);
+  function attachAuth(
+    req: AuthenticatedRequest,
+    res: Response,
+    expectedScope?: UserScope
+  ): boolean {
+    const extracted = extractAuthToken(req, expectedScope);
     if (!extracted) {
-      res.status(401).json({ error: 'Autenticação necessária. Faça login para continuar.' });
+      res.status(401).json({
+        error:
+          expectedScope === 'platform'
+            ? 'Sessão administrativa AUREVON necessária.'
+            : 'Autenticação necessária. Faça login para continuar.'
+      });
       return false;
     }
     const payload = verifySessionToken(extracted.token, deps.isTokenRevoked);
     if (!payload) {
       res.status(401).json({ error: 'Sessão inválida ou expirada. Faça login novamente.' });
+      return false;
+    }
+    if (expectedScope && payload.scope !== expectedScope) {
+      res.status(403).json({
+        error:
+          expectedScope === 'platform'
+            ? 'Acesso negado: usuários de oficina não têm permissão para acessar o ambiente AUREVON Admin.'
+            : 'Acesso negado: sessões administrativas da plataforma não podem acessar dados operacionais da oficina diretamente.'
+      });
       return false;
     }
     if (extracted.via === 'cookie' && isMutatingMethod(req.method) && !passesCsrfCheck(req)) {
@@ -243,23 +299,40 @@ export function createAuthMiddlewares(deps: AuthMiddlewareDeps) {
   }
 
   function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-    if (!attachAuth(req, res)) return;
+    const scopeHint =
+      req.query.scope === 'platform'
+        ? 'platform'
+        : req.query.scope === 'organization'
+        ? 'organization'
+        : undefined;
+    if (!attachAuth(req, res, scopeHint)) return;
     next();
   }
 
   function requirePlatformAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-    if (!attachAuth(req, res)) return;
-    if (req.auth?.scope !== 'platform') {
-      res.status(403).json({ error: 'Acesso restrito à administração da plataforma AUREVON.' });
-      return;
-    }
+    if (!attachAuth(req, res, 'platform')) return;
     next();
   }
 
   function requireOrgContext(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-    if (!attachAuth(req, res)) return;
-    if (req.auth?.scope !== 'organization' || !req.auth.organizationId) {
+    if (!attachAuth(req, res, 'organization')) return;
+    if (!req.auth?.organizationId) {
       res.status(403).json({ error: 'Contexto de oficina inválido para esta operação.' });
+      return;
+    }
+    // Explicitly reject any client attempt to override the tenant via query param or header
+    const queryOrg =
+      typeof req.query.organizationId === 'string'
+        ? req.query.organizationId.trim()
+        : typeof req.query.orgId === 'string'
+        ? req.query.orgId.trim()
+        : '';
+    const headerOrgRaw = req.headers['x-organization-id'];
+    const headerOrg = typeof headerOrgRaw === 'string' ? headerOrgRaw.trim() : '';
+    if ((queryOrg && queryOrg !== req.auth.organizationId) || (headerOrg && headerOrg !== req.auth.organizationId)) {
+      res.status(403).json({
+        error: 'Acesso cruzado negado: não é permitido consultar ou alterar dados de outra oficina.'
+      });
       return;
     }
     if (!deps.isOrgExists(req.auth.organizationId)) {
@@ -286,10 +359,22 @@ export function createAuthMiddlewares(deps: AuthMiddlewareDeps) {
     });
   }
 
+  function requireOrgFinanceOrAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+    requireOrgContext(req, res, () => {
+      const role = req.auth?.role;
+      if (role !== 'Dono' && role !== 'Gerente' && role !== 'Financeiro') {
+        res.status(403).json({ error: 'Acesso restrito aos perfis Dono, Gerente ou Financeiro.' });
+        return;
+      }
+      next();
+    });
+  }
+
   return {
     requireAuth,
     requirePlatformAdmin,
     requireOrgContext,
-    requireOrgAdmin
+    requireOrgAdmin,
+    requireOrgFinanceOrAdmin
   };
 }

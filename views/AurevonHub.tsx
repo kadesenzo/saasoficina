@@ -42,7 +42,7 @@ const BOTTLENECK_OPTIONS = [
 ];
 
 export const AurevonHub: React.FC<AurevonHubProps> = ({ session, syncData }) => {
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
   const [activeTab, setActiveTab] = useState<'METODO' | 'PLANOS' | 'AUTOMACOES' | 'PROMPTS'>('METODO');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 

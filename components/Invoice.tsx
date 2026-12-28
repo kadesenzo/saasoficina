@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { ServiceOrder, PaymentStatus, FiscalConfig } from '../types';
-import { MMCarLogo } from './MMCarLogo';
 import { loadMMCarFiscalConfig } from '../src/utils/workshopHelpers';
 import { useAuth } from '../src/contexts/AuthContext';
 
@@ -39,11 +38,11 @@ const Invoice: React.FC<InvoiceProps> = ({ os, tenant = '' }) => {
       <div className="inv-watermark">{tradeUpper}</div>
 
       {/* Header */}
-      <div className="inv-header">
+      <div className="inv-header" style={{ borderBottomColor: settings?.primaryColor || '#0f172a' }}>
         <div className="inv-logo-area">
           <div className="inv-logo-box overflow-hidden flex items-center justify-center">
             {settings?.logoUrl ? (
-              <img src={settings.logoUrl} alt={fiscal.tradeName} className="w-full h-full object-cover" />
+              <img src={settings.logoUrl} alt={fiscal.tradeName} className="w-full h-full object-contain bg-white" />
             ) : (
               <div
                 className="w-full h-full flex items-center justify-center text-white font-black text-xl"
@@ -62,14 +61,17 @@ const Invoice: React.FC<InvoiceProps> = ({ os, tenant = '' }) => {
             </p>
             {fiscal.address && <p>{fiscal.address}</p>}
             <p>
-              {fiscal.phone ? `WhatsApp / Tel: ${fiscal.phone}` : ''}
-              {fiscal.phone && fiscal.email ? ' • ' : ''}
+              {(settings?.whatsapp || fiscal.phone) ? `WhatsApp / Tel: ${settings?.whatsapp || fiscal.phone}` : ''}
+              {(settings?.whatsapp || fiscal.phone) && fiscal.email ? ' • ' : ''}
               {fiscal.email || ''}
             </p>
+            {settings?.documentHeader && (
+              <p style={{ fontStyle: 'italic', marginTop: '2px' }}>{settings.documentHeader}</p>
+            )}
           </div>
         </div>
         <div className="inv-os-info">
-          <h2>Ordem de Serviço</h2>
+          <h2 style={{ color: settings?.primaryColor || undefined }}>Ordem de Serviço</h2>
           <p className="os-number">{os.osNumber}</p>
           <p className="os-date">{new Date(os.createdAt).toLocaleDateString('pt-BR')}</p>
         </div>

@@ -16,7 +16,7 @@ import {
 
 const Dashboard: React.FC<{ session?: UserSession }> = ({ session }) => {
   const navigate = useNavigate();
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [parts, setParts] = useState<Part[]>([]);

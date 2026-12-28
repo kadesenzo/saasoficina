@@ -28,7 +28,7 @@ const KANBAN_COLUMNS: { id: OSStatus; label: string; accent: string }[] = [
 ];
 
 const PatioBoard: React.FC<PatioBoardProps> = ({ session, syncData }) => {
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
   const [activeTab, setActiveTab] = useState<'KANBAN' | 'BOXES' | 'GARGALOS'>('KANBAN');
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [boxes, setBoxes] = useState<WorkshopBox[]>([]);
@@ -237,7 +237,7 @@ const PatioBoard: React.FC<PatioBoardProps> = ({ session, syncData }) => {
         <div>
           <div className="flex items-center gap-2 text-[#FF2D55] text-[10px] font-black uppercase tracking-[0.25em]">
             <Kanban size={15} />
-            <span>Módulo Pátio & Boxes • MM Car Auto Center</span>
+            <span>Módulo Pátio & Boxes</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black uppercase italic text-white mt-1">
             Quadro de Pátio, Boxes & Gargalos

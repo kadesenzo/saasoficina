@@ -58,11 +58,11 @@ export const Suppliers: React.FC<SuppliersProps> = ({ session, syncData }) => {
   const [paymentTerms, setPaymentTerms] = useState('');
   const [notes, setNotes] = useState('');
 
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
 
   useEffect(() => {
     const loadData = () => {
-      const saved = localStorage.getItem(`kaenpro_${tenant}_suppliers`) || localStorage.getItem('kaenpro_rafael_suppliers');
+      const saved = localStorage.getItem(`kaenpro_${tenant}_suppliers`);
       if (saved) {
         try {
           setSuppliers(JSON.parse(saved));
@@ -118,7 +118,7 @@ export const Suppliers: React.FC<SuppliersProps> = ({ session, syncData }) => {
 
     setSuppliers(updated);
     localStorage.setItem(`kaenpro_${tenant}_suppliers`, JSON.stringify(updated));
-    localStorage.setItem(`kaenpro_rafael_suppliers`, JSON.stringify(updated));
+    localStorage.setItem(`kaenpro_${tenant}_suppliers`, JSON.stringify(updated));
     if (syncData) {
       await syncData('suppliers', updated);
     }
@@ -132,7 +132,7 @@ export const Suppliers: React.FC<SuppliersProps> = ({ session, syncData }) => {
     const updated = suppliers.filter(s => s.id !== id);
     setSuppliers(updated);
     localStorage.setItem(`kaenpro_${tenant}_suppliers`, JSON.stringify(updated));
-    localStorage.setItem(`kaenpro_rafael_suppliers`, JSON.stringify(updated));
+    localStorage.setItem(`kaenpro_${tenant}_suppliers`, JSON.stringify(updated));
     if (syncData) {
       await syncData('suppliers', updated);
     }

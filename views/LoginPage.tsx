@@ -22,8 +22,10 @@ const LoginPage: React.FC<LoginPageProps> = () => {
   const navigate = useNavigate();
   const {
     session,
+    passwordlessMode,
     publicOrganizations,
     refreshPublicStatus,
+    enterDirect,
     loginWorkshop,
     changePassword
   } = useAuth();
@@ -51,9 +53,7 @@ const LoginPage: React.FC<LoginPageProps> = () => {
 
   useEffect(() => {
     if (session?.scope === 'organization' && !session.mustResetPassword) {
-      navigate('/dashboard', { replace: true });
-    } else if (session?.scope === 'platform') {
-      navigate('/aurevon-admin', { replace: true });
+      navigate('/app/dashboard', { replace: true });
     }
   }, [session, navigate]);
 
@@ -82,7 +82,7 @@ const LoginPage: React.FC<LoginPageProps> = () => {
         password
       });
       if (!user.mustResetPassword) {
-        navigate('/dashboard', { replace: true });
+        navigate('/app/dashboard', { replace: true });
       }
     } catch (err: any) {
       setError(err?.message || 'Não foi possível autenticar. Verifique os dados informados.');
@@ -105,7 +105,7 @@ const LoginPage: React.FC<LoginPageProps> = () => {
     setChangingPass(true);
     try {
       await changePassword({ currentPassword: password, newPassword });
-      navigate('/dashboard', { replace: true });
+      navigate('/app/dashboard', { replace: true });
     } catch (err: any) {
       setError(err?.message || 'Erro ao atualizar a senha.');
     } finally {
@@ -269,9 +269,34 @@ const LoginPage: React.FC<LoginPageProps> = () => {
               <div>
                 <h2 className="text-xl font-bold text-white">Acessar minha oficina</h2>
                 <p className="text-xs text-slate-400 mt-1">
-                  Informe o código da sua organização e suas credenciais de operador.
+                  {passwordlessMode
+                    ? 'Acesso direto temporário habilitado — entre sem senha para utilizar o sistema.'
+                    : 'Informe o código da sua organização e suas credenciais de operador.'}
                 </p>
               </div>
+
+              {passwordlessMode && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={async () => {
+                    setError(null);
+                    setSubmitting(true);
+                    try {
+                      await enterDirect(orgSlug.trim() || undefined);
+                      navigate('/app/dashboard', { replace: true });
+                    } catch (err: any) {
+                      setError(err?.message || 'Não foi possível entrar no sistema.');
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                  className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {submitting ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
+                  Entrar direto no sistema (sem senha)
+                </button>
+              )}
 
               {publicOrganizations.length > 0 && (
                 <div className="space-y-2">
@@ -321,7 +346,7 @@ const LoginPage: React.FC<LoginPageProps> = () => {
                   </p>
                   <button
                     type="button"
-                    onClick={() => navigate('/aurevon-admin')}
+                    onClick={() => navigate('/admin')}
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
                   >
                     Abrir AUREVON Admin <ArrowRight size={13} />
@@ -410,7 +435,7 @@ const LoginPage: React.FC<LoginPageProps> = () => {
                 <span className="text-slate-500">Esqueceu sua senha? Solicite ao Dono.</span>
                 <button
                   type="button"
-                  onClick={() => navigate('/aurevon-admin')}
+                  onClick={() => navigate('/admin')}
                   className="text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   <ShieldCheck size={14} /> AUREVON Admin

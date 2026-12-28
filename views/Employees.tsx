@@ -30,7 +30,7 @@ const Employees: React.FC<EmployeesProps> = ({ session, syncData }) => {
   const loadData = () => {
     if (session) {
       try {
-        const raw = localStorage.getItem(`kaenpro_${session.username}_employees`) || localStorage.getItem('kaenpro_rafael_employees') || '[]';
+        const raw = localStorage.getItem(`kaenpro_${session.username}_employees`) || '[]';
         const saved = JSON.parse(raw);
         setStaff(Array.isArray(saved) ? saved : []);
       } catch (e) {

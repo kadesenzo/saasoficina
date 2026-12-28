@@ -15,7 +15,7 @@ interface QualityControlProps {
 }
 
 const QualityControl: React.FC<QualityControlProps> = ({ session, syncData }) => {
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
   const [activeTab, setActiveTab] = useState<'INSPECTION' | 'WARRANTY' | 'REWORK'>('INSPECTION');
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [inspectingOs, setInspectingOs] = useState<ServiceOrder | null>(null);
@@ -90,7 +90,7 @@ const QualityControl: React.FC<QualityControlProps> = ({ session, syncData }) =>
       torqueCheckOk: checks.torqueCheckOk,
       cleanlinessOk: checks.cleanlinessOk,
       lightsAndPanelOk: checks.lightsAndPanelOk,
-      notes: checks.notes || 'Aprovado na inspeção final MM Car Auto Center.'
+      notes: checks.notes || 'Aprovado na inspeção final de qualidade.'
     };
 
     const tl = createOSTimelineEvent(

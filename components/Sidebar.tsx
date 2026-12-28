@@ -2,11 +2,10 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Car, PlusSquare, Package, UserCheck,
-  Settings, Wrench, DollarSign, Smartphone, X, PieChart, CalendarDays, Sparkles,
+  Settings, Wrench, DollarSign, Smartphone, X, PieChart, CalendarDays,
   BookOpen, ClipboardCheck, Truck, BarChart3, Megaphone, Star, Repeat, MessageCircle,
-  Camera, Lock, Kanban, ShieldCheck, Receipt, Bot, CarFront, Layers
+  Camera, Lock, Kanban, ShieldCheck, Receipt, CarFront, Layers
 } from 'lucide-react';
-import MMCarLogo from './MMCarLogo';
 import { UserRole } from '../types';
 import { isAdminRole, isMechanicRole, isReceptionRole, isStockRole } from '../src/utils/workshopHelpers';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -18,7 +17,7 @@ interface SidebarProps {
   onNavigate?: () => void;
 }
 
-type SectorFilter = 'ALL' | 'ADMIN' | 'RECEPTION' | 'MECHANIC' | 'STOCK';
+type SectorFilter = 'ALL' | 'ADMIN' | 'RECEPTION' | 'MECHANIC' | 'STOCK' | 'FINANCE';
 
 interface MenuItemDef {
   name: string;
@@ -30,7 +29,7 @@ interface MenuItemDef {
 
 const Sidebar: React.FC<SidebarProps> = ({ role, isOpen, onClose, onNavigate }) => {
   const { organization, settings, isModuleEnabled } = useAuth();
-  const displayName = settings?.displayName || organization?.displayName || 'AUREVON Auto';
+  const displayName = settings?.displayName || organization?.displayName || 'Minha Oficina';
   const brandPrimary = settings?.primaryColor || '#4f46e5';
   const logoUrl = settings?.logoUrl || '';
 
@@ -38,6 +37,7 @@ const Sidebar: React.FC<SidebarProps> = ({ role, isOpen, onClose, onNavigate }) 
     if (!isModuleEnabled(moduleKey)) return false;
     if (sectors.includes('ALL')) return true;
     if (isAdminRole(role)) return true;
+    if (role === 'Financeiro' && sectors.includes('FINANCE')) return true;
     if (isReceptionRole(role) && sectors.includes('RECEPTION')) return true;
     if (isMechanicRole(role) && sectors.includes('MECHANIC')) return true;
     if (isStockRole(role) && sectors.includes('STOCK')) return true;
@@ -46,62 +46,55 @@ const Sidebar: React.FC<SidebarProps> = ({ role, isOpen, onClose, onNavigate }) 
 
   const menuItems: { category: string; items: MenuItemDef[] }[] = [
     {
-      category: 'ECOSSISTEMA & IA',
-      items: [
-        { name: 'AUREVON AI (Nível 3)', icon: Bot, path: '/aurevon-ai', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK'], moduleKey: 'aurevon_ai' },
-        { name: 'AUREVON Motors', icon: CarFront, path: '/motors', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'aurevon_motors' },
-        { name: 'Central AUREVON', icon: Layers, path: '/aurevon-hub', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'aurevon_hub' },
-      ]
-    },
-    {
       category: 'OPERAÇÃO & PÁTIO',
       items: [
-        { name: 'Painel Diretoria', icon: LayoutDashboard, path: '/dashboard', sectors: ['ADMIN', 'RECEPTION', 'STOCK'], moduleKey: 'dashboard' },
-        { name: 'Pátio & Boxes', icon: Kanban, path: '/patio', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK'], moduleKey: 'patio' },
-        { name: 'Ordens de Serviço', icon: Wrench, path: '/orders', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK'], moduleKey: 'orders' },
-        { name: 'Nova OS / Entrada', icon: PlusSquare, path: '/orders/new', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'orders' },
-        { name: 'Checklists de Pátio', icon: ClipboardCheck, path: '/checklists', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'checklists' },
-        { name: 'Terminal Mecânico', icon: Smartphone, path: '/terminal', sectors: ['ADMIN', 'MECHANIC'], moduleKey: 'orders' },
-        { name: 'Qualidade & Garantias', icon: ShieldCheck, path: '/quality', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'quality' },
-        { name: 'Agenda de Pátio', icon: CalendarDays, path: '/calendar', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'calendar' },
+        { name: 'Painel Diretoria', icon: LayoutDashboard, path: '/app/dashboard', sectors: ['ADMIN', 'RECEPTION', 'STOCK', 'FINANCE'], moduleKey: 'dashboard' },
+        { name: 'Pátio & Boxes', icon: Kanban, path: '/app/patio', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK'], moduleKey: 'patio' },
+        { name: 'Ordens de Serviço', icon: Wrench, path: '/app/service-orders', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK', 'FINANCE'], moduleKey: 'orders' },
+        { name: 'Nova OS / Entrada', icon: PlusSquare, path: '/app/service-orders/new', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'orders' },
+        { name: 'Checklists de Pátio', icon: ClipboardCheck, path: '/app/checklists', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'checklists' },
+        { name: 'Terminal Mecânico', icon: Smartphone, path: '/app/terminal', sectors: ['ADMIN', 'MECHANIC'], moduleKey: 'orders' },
+        { name: 'Qualidade & Garantias', icon: ShieldCheck, path: '/app/quality', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'quality' },
+        { name: 'Agenda de Pátio', icon: CalendarDays, path: '/app/calendar', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'calendar' },
       ]
     },
     {
       category: 'COMERCIAL & CLIENTES',
       items: [
-        { name: 'Orçamentos & Aprovação', icon: DollarSign, path: '/budgets', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'budgets' },
-        { name: 'Clientes', icon: Users, path: '/clients', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'clients' },
-        { name: 'Veículos & Histórico', icon: Car, path: '/vehicles', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'vehicles' },
-        { name: 'WhatsApp Hub', icon: MessageCircle, path: '/whatsapp', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'whatsapp' },
-        { name: 'Pós-Venda & Revisões', icon: Repeat, path: '/after-sales', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'after_sales' },
-        { name: 'Avaliações & Qualidade', icon: Star, path: '/reviews', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'reviews' },
-        { name: 'Marketing & Funil', icon: Megaphone, path: '/marketing', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'marketing' },
+        { name: 'Orçamentos & Aprovação', icon: DollarSign, path: '/app/budgets', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'FINANCE'], moduleKey: 'budgets' },
+        { name: 'Clientes', icon: Users, path: '/app/customers', sectors: ['ADMIN', 'RECEPTION', 'FINANCE'], moduleKey: 'clients' },
+        { name: 'Veículos & Histórico', icon: Car, path: '/app/vehicles', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'vehicles' },
+        { name: 'WhatsApp Hub', icon: MessageCircle, path: '/app/whatsapp', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'whatsapp' },
+        { name: 'Pós-Venda & Revisões', icon: Repeat, path: '/app/after-sales', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'after_sales' },
+        { name: 'Avaliações & Qualidade', icon: Star, path: '/app/reviews', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'reviews' },
+        { name: 'Marketing & Funil', icon: Megaphone, path: '/app/marketing', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'marketing' },
       ]
     },
     {
       category: 'ESTOQUE & SUPRIMENTOS',
       items: [
-        { name: 'Estoque & Solicitações', icon: Package, path: '/inventory', sectors: ['ADMIN', 'STOCK', 'RECEPTION'], moduleKey: 'inventory' },
-        { name: 'Fornecedores', icon: Truck, path: '/suppliers', sectors: ['ADMIN', 'STOCK', 'RECEPTION'], moduleKey: 'suppliers' },
+        { name: 'Estoque & Solicitações', icon: Package, path: '/app/inventory', sectors: ['ADMIN', 'STOCK', 'MECHANIC', 'RECEPTION'], moduleKey: 'inventory' },
+        { name: 'Fornecedores', icon: Truck, path: '/app/suppliers', sectors: ['ADMIN', 'STOCK', 'RECEPTION', 'FINANCE'], moduleKey: 'suppliers' },
       ]
     },
     {
       category: 'FINANCEIRO & FISCAL',
       items: [
-        { name: 'Financeiro & DRE', icon: PieChart, path: '/financial', sectors: ['ADMIN'], moduleKey: 'financial' },
-        { name: 'Fiscal (NF-e / NFS-e)', icon: Receipt, path: '/fiscal', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'fiscal' },
-        { name: 'Cobranças & Caixa', icon: DollarSign, path: '/billing', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'financial' },
-        { name: 'Relatórios & Comissões', icon: BarChart3, path: '/reports', sectors: ['ADMIN'], moduleKey: 'reports' },
+        { name: 'Financeiro & DRE', icon: PieChart, path: '/app/finance', sectors: ['ADMIN', 'FINANCE'], moduleKey: 'financial' },
+        { name: 'Fiscal (NF-e / NFS-e)', icon: Receipt, path: '/app/fiscal', sectors: ['ADMIN', 'RECEPTION', 'FINANCE'], moduleKey: 'fiscal' },
+        { name: 'Cobranças & Caixa', icon: DollarSign, path: '/app/billing', sectors: ['ADMIN', 'RECEPTION', 'FINANCE'], moduleKey: 'financial' },
+        { name: 'Relatórios & Comissões', icon: BarChart3, path: '/app/reports', sectors: ['ADMIN', 'FINANCE'], moduleKey: 'reports' },
       ]
     },
     {
       category: 'GOVERNANÇA & EQUIPE',
       items: [
-        { name: 'Equipe da Oficina', icon: UserCheck, path: '/employees', sectors: ['ADMIN'], moduleKey: 'employees' },
-        { name: 'Usuários & Auditoria', icon: Lock, path: '/users', sectors: ['ADMIN'], moduleKey: 'admin' },
-        { name: 'Central de Fotos', icon: Camera, path: '/gallery', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'photos' },
-        { name: 'Assistente Técnico IA', icon: Sparkles, path: '/ai-marketing', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'ai_assistant' },
-        { name: 'Manual & Processos', icon: BookOpen, path: '/project-dossier', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK'], moduleKey: 'dashboard' },
+        { name: 'Equipe da Oficina', icon: UserCheck, path: '/app/employees', sectors: ['ADMIN'], moduleKey: 'employees' },
+        { name: 'Identidade & Ajustes', icon: Lock, path: '/app/settings', sectors: ['ADMIN'], moduleKey: 'admin' },
+        { name: 'Central de Fotos', icon: Camera, path: '/app/gallery', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC'], moduleKey: 'photos' },
+        { name: 'AUREVON Motors', icon: CarFront, path: '/app/motors', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'aurevon_motors' },
+        { name: 'Central AUREVON', icon: Layers, path: '/app/hub', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'aurevon_hub' },
+        { name: 'Manual & Processos', icon: BookOpen, path: '/app/manual', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK', 'FINANCE'], moduleKey: 'dashboard' },
       ]
     }
   ];
@@ -163,21 +156,27 @@ const Sidebar: React.FC<SidebarProps> = ({ role, isOpen, onClose, onNavigate }) 
                     <NavLink
                       key={item.path}
                       to={item.path}
+                      end={item.path === '/app/service-orders'}
                       onClick={() => {
                         onNavigate?.();
                         onClose();
                       }}
+                      style={({ isActive }) =>
+                        isActive
+                          ? { backgroundColor: brandPrimary, boxShadow: `0 14px 34px ${brandPrimary}55` }
+                          : undefined
+                      }
                       className={({ isActive }) => `
                         flex items-center justify-between px-5 py-3.5 rounded-[1.75rem] transition-all duration-300 group relative
                         ${isActive
-                          ? 'bg-[#FF2D55] text-white shadow-[0_14px_34px_rgba(255,45,85,0.32)]'
+                          ? 'text-white'
                           : 'text-zinc-400 hover:bg-white/5 hover:text-white'}
                       `}
                     >
                       {({ isActive }) => (
                         <>
                           <div className="flex items-center space-x-3.5 min-w-0">
-                            <item.icon size={18} className={`shrink-0 ${isActive ? 'text-white' : 'text-zinc-500 group-hover:text-[#FF2D55]'}`} />
+                            <item.icon size={18} className={`shrink-0 ${isActive ? 'text-white' : 'text-zinc-500 group-hover:text-white'}`} />
                             <span className="font-black text-[10px] uppercase tracking-[0.16em] italic whitespace-nowrap truncate">
                               {item.name}
                             </span>
@@ -198,19 +197,20 @@ const Sidebar: React.FC<SidebarProps> = ({ role, isOpen, onClose, onNavigate }) 
         {isAdminRole(role) && (
           <div className="p-6 border-t border-white/5 bg-zinc-950/30">
             <NavLink
-              to="/settings"
+              to="/app/settings"
               onClick={() => {
                 onNavigate?.();
                 onClose();
               }}
+              style={({ isActive }) => (isActive ? { color: brandPrimary } : undefined)}
               className={({ isActive }) => `
                 flex items-center gap-3.5 cursor-pointer transition-colors group
-                ${isActive ? 'text-[#FF2D55]' : 'text-zinc-500 hover:text-white'}
+                ${isActive ? 'font-bold' : 'text-zinc-500 hover:text-white'}
               `}
             >
               <Settings size={18} className="group-hover:rotate-45 transition-transform shrink-0" />
               <span className="text-[10px] font-black uppercase tracking-widest italic whitespace-nowrap">
-                Governança & Ajustes
+                Configurações da Oficina
               </span>
             </NavLink>
           </div>

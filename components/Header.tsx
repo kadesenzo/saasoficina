@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   LogOut, Menu, RefreshCw, LayoutDashboard, Wrench, Users, Shield,
-  Lock, ShieldAlert, X, Cloud, Bell, Package, AlertTriangle, CheckCheck, Bot
+  Lock, ShieldAlert, X, Cloud, Bell, Package, AlertTriangle, CheckCheck
 } from 'lucide-react';
 import {
   AurevonAssistantConfig, AurevonDeviceRegistration, AurevonRule, AurevonRuleExecution,
@@ -41,6 +41,7 @@ const Header: React.FC<HeaderProps> = ({
   const { organization, settings } = useAuth();
   const orgId = organization?.id || tenant;
   const orgDisplayName = settings?.displayName || organization?.displayName || 'AUREVON Auto';
+  const brandPrimary = settings?.primaryColor || '#4f46e5';
 
   const [onlineUsers, setOnlineUsers] = useState<any[]>([]);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -126,7 +127,7 @@ const Header: React.FC<HeaderProps> = ({
                 title: n.title,
                 body: n.message,
                 notificationType: n.category,
-                targetUrl: n.relatedPath ? `/#${n.relatedPath}` : '/#/aurevon-ai',
+                targetUrl: n.relatedPath ? `/#${n.relatedPath}` : '/#/app/dashboard',
                 dedupKey: `bg-${n.category}-${n.relatedId || n.title.slice(0, 24)}`,
                 cooldownMinutes: 180
               }).catch(() => {});
@@ -241,21 +242,6 @@ const Header: React.FC<HeaderProps> = ({
         {/* Install PWA quick action */}
         <PWAInstallButton compact />
 
-        {/* AUREVON AI Quick Access */}
-        <button
-          onClick={() => {
-            onWorkspaceModeChange('PRINCIPAL');
-            navigate('/aurevon-ai');
-          }}
-          className="flex items-center gap-1.5 px-3 py-2 bg-[#FF2D55]/15 hover:bg-[#FF2D55] border border-[#FF2D55]/30 rounded-full text-white transition-all cursor-pointer shrink-0"
-          title="Abrir AUREVON AI (Nível 3)"
-        >
-          <Bot size={14} className="text-[#FF2D55] group-hover:text-white" />
-          <span className="hidden md:inline text-[9px] font-black uppercase tracking-wider whitespace-nowrap">
-            AUREVON AI
-          </span>
-        </button>
-
         {/* Notification Center Bell */}
         <div className="relative">
           <button
@@ -304,7 +290,7 @@ const Header: React.FC<HeaderProps> = ({
                     onClick={() => {
                       setShowNotifPanel(false);
                       onWorkspaceModeChange('PRINCIPAL');
-                      navigate('/inventory');
+                      navigate('/app/inventory');
                     }}
                     className="w-full text-left p-3 rounded-2xl bg-sky-500/10 border border-sky-500/20 hover:border-sky-400/50 transition-all cursor-pointer"
                   >
@@ -329,7 +315,7 @@ const Header: React.FC<HeaderProps> = ({
                     onClick={() => {
                       setShowNotifPanel(false);
                       onWorkspaceModeChange('PRINCIPAL');
-                      navigate('/patio');
+                      navigate('/app/patio');
                     }}
                     className="w-full text-left p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 hover:border-amber-400/50 transition-all cursor-pointer"
                   >

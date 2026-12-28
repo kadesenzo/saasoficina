@@ -32,7 +32,7 @@ const ALL_STATUSES: OSStatus[] = [
 
 const ServiceOrders: React.FC<{ role?: string; session?: UserSession; syncData?: (key: string, data: any) => Promise<void> }> = ({ role = 'Dono', session, syncData }) => {
   const navigate = useNavigate();
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
   const activeUser = session?.activeUser || session?.username || 'Operador';
 
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
@@ -895,7 +895,7 @@ const ServiceOrders: React.FC<{ role?: string; session?: UserSession; syncData?:
                 }}
                 className="bg-zinc-950 py-3.5 rounded-2xl font-black uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 hover:bg-zinc-900 border border-white/10 text-zinc-300 cursor-pointer"
               >
-                <FileText size={15} /> Dados MM Car / Emissão Fiscal
+                <FileText size={15} /> Dados da Empresa / Emissão Fiscal
               </button>
             </div>
           </div>

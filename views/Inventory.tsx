@@ -13,7 +13,7 @@ import {
 } from '../src/utils/workshopHelpers';
 
 const Inventory: React.FC<{ session?: UserSession; syncData?: (key: string, data: any) => Promise<void> }> = ({ session, syncData }) => {
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
   const activeUser = session?.activeUser || session?.username || 'Estoque';
 
   const [activeTab, setActiveTab] = useState<'CATALOGO' | 'SOLICITACOES' | 'MOVIMENTACOES' | 'MINIMO'>('CATALOGO');
@@ -706,7 +706,7 @@ const Inventory: React.FC<{ session?: UserSession; syncData?: (key: string, data
               </div>
               <div>
                 <h2 className="text-lg font-black text-white uppercase">Cadastrar Nova Peça</h2>
-                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Catálogo MM Car Auto Center</p>
+                <p className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Catálogo da Oficina</p>
               </div>
             </div>
 

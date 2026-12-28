@@ -29,7 +29,7 @@ const PAUSE_REASONS = [
 ];
 
 const MechanicTerminal: React.FC<MechanicTerminalProps> = ({ session, syncData }) => {
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
   const mechanicName = session?.activeUser || session?.username || 'Mecânico';
 
   const [orders, setOrders] = useState<ServiceOrder[]>([]);

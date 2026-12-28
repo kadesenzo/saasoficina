@@ -70,11 +70,11 @@ export const Marketing: React.FC<MarketingProps> = ({ session, syncData }) => {
   const [estimatedValue, setEstimatedValue] = useState('');
   const [notes, setNotes] = useState('');
 
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
 
   useEffect(() => {
     const loadData = () => {
-      const saved = localStorage.getItem(`kaenpro_${tenant}_leads`) || localStorage.getItem('kaenpro_rafael_leads');
+      const saved = localStorage.getItem(`kaenpro_${tenant}_leads`);
       if (saved) {
         try { setLeads(JSON.parse(saved)); } catch (e) { setLeads(INITIAL_LEADS); }
       } else {
@@ -107,7 +107,7 @@ export const Marketing: React.FC<MarketingProps> = ({ session, syncData }) => {
     const updated = [newLead, ...leads];
     setLeads(updated);
     localStorage.setItem(`kaenpro_${tenant}_leads`, JSON.stringify(updated));
-    localStorage.setItem(`kaenpro_rafael_leads`, JSON.stringify(updated));
+    localStorage.setItem(`kaenpro_${tenant}_leads`, JSON.stringify(updated));
     if (syncData) {
       await syncData('leads', updated);
     }
@@ -124,7 +124,7 @@ export const Marketing: React.FC<MarketingProps> = ({ session, syncData }) => {
     const updated = leads.map(l => l.id === leadId ? { ...l, stage: nextStage } : l);
     setLeads(updated);
     localStorage.setItem(`kaenpro_${tenant}_leads`, JSON.stringify(updated));
-    localStorage.setItem(`kaenpro_rafael_leads`, JSON.stringify(updated));
+    localStorage.setItem(`kaenpro_${tenant}_leads`, JSON.stringify(updated));
     if (syncData) {
       await syncData('leads', updated);
     }

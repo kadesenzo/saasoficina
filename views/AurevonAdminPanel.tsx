@@ -26,8 +26,11 @@ import {
   CreditCard,
   FileText
 } from 'lucide-react';
-import { apiFetch } from '../src/lib/api';
+import { platformApiFetch } from '../src/lib/api';
 import { useAuth } from '../src/contexts/AuthContext';
+import PlatformLayout from '../components/PlatformLayout';
+import OrgCreateModal from '../components/OrgCreateModal';
+import OrgCommercialDrawer, { type DrawerOrgRow } from '../components/OrgCommercialDrawer';
 
 interface Plan {
   code: 'founders' | 'start' | 'pro' | 'business';
@@ -42,72 +45,7 @@ interface Plan {
   isFoundersProgram: boolean;
 }
 
-interface OrgSummaryRow {
-  organization: {
-    id: string;
-    slug: string;
-    displayName: string;
-    legalName: string;
-    cnpj: string;
-    status: 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED';
-    planCode: 'founders' | 'start' | 'pro' | 'business';
-    isFounder: boolean;
-    founderSlot?: number | null;
-    enabledModules: string[];
-    suspensionReason?: string;
-    createdAt: string;
-    updatedAt: string;
-    legacyImport?: {
-      importedAt: string;
-      sourceFile: string;
-      counts: Record<string, number>;
-      warnings: string[];
-    };
-  };
-  settings: {
-    displayName: string;
-    legalName: string;
-    cnpj: string;
-    cityState: string;
-    phone: string;
-    email: string;
-    responsibleName: string;
-    primaryColor: string;
-    secondaryColor: string;
-    logoUrl: string;
-    address: string;
-    osPrefix: string;
-  } | null;
-  subscription: {
-    planCode: 'founders' | 'start' | 'pro' | 'business';
-    status: 'ACTIVE' | 'TRIAL' | 'PAST_DUE' | 'CANCELLED' | 'EXPIRED';
-    monthlyAmount: number;
-    isFounder: boolean;
-    freeMonths: number;
-    currentPeriodEnd: string;
-    notes: string;
-  };
-  onboarding: {
-    steps: {
-      companyDataComplete: boolean;
-      brandingConfigured: boolean;
-      ownerAccountActive: boolean;
-      teamInvited: boolean;
-      servicesAndInventorySeeded: boolean;
-      trainingCompleted: boolean;
-      goLiveApproved: boolean;
-    };
-    progressPercent: number;
-    notes: string;
-  };
-  usersCount: number;
-  counts: {
-    clients: number;
-    vehicles: number;
-    orders: number;
-    parts: number;
-  };
-}
+type OrgSummaryRow = DrawerOrgRow;
 
 interface AuditLogEntry {
   id: string;
@@ -121,56 +59,17 @@ interface AuditLogEntry {
   details: string;
 }
 
-interface OrgUserSummary {
-  id: string;
-  username: string;
-  name: string;
-  email: string;
-  role: string;
-  active: boolean;
-  mustResetPassword: boolean;
-  lastLoginAt?: string;
-}
-
-const MODULE_LABELS: { key: string; label: string; group: 'Núcleo' | 'Ecossistema' }[] = [
-  { key: 'dashboard', label: 'Dashboard', group: 'Núcleo' },
-  { key: 'clients', label: 'Clientes', group: 'Núcleo' },
-  { key: 'vehicles', label: 'Veículos', group: 'Núcleo' },
-  { key: 'orders', label: 'Ordens de Serviço', group: 'Núcleo' },
-  { key: 'budgets', label: 'Orçamentos', group: 'Núcleo' },
-  { key: 'checklists', label: 'Checklists', group: 'Núcleo' },
-  { key: 'photos', label: 'Fotos', group: 'Núcleo' },
-  { key: 'inventory', label: 'Estoque', group: 'Núcleo' },
-  { key: 'suppliers', label: 'Fornecedores', group: 'Núcleo' },
-  { key: 'financial', label: 'Financeiro', group: 'Núcleo' },
-  { key: 'employees', label: 'Funcionários', group: 'Núcleo' },
-  { key: 'calendar', label: 'Agenda', group: 'Núcleo' },
-  { key: 'warranties', label: 'Garantias', group: 'Núcleo' },
-  { key: 'reports', label: 'Relatórios', group: 'Núcleo' },
-  { key: 'patio', label: 'Pátio & Boxes', group: 'Núcleo' },
-  { key: 'quality', label: 'Qualidade', group: 'Núcleo' },
-  { key: 'fiscal', label: 'Fiscal (NF-e/NFS-e)', group: 'Ecossistema' },
-  { key: 'marketing', label: 'Marketing', group: 'Ecossistema' },
-  { key: 'reviews', label: 'Avaliações', group: 'Ecossistema' },
-  { key: 'after_sales', label: 'Pós-Venda', group: 'Ecossistema' },
-  { key: 'whatsapp', label: 'WhatsApp Hub', group: 'Ecossistema' },
-  { key: 'ai_assistant', label: 'Assistente Técnico IA', group: 'Ecossistema' },
-  { key: 'aurevon_ai', label: 'AUREVON AI (Nível 3)', group: 'Ecossistema' },
-  { key: 'aurevon_motors', label: 'AUREVON Motors', group: 'Ecossistema' },
-  { key: 'aurevon_hub', label: 'Central AUREVON', group: 'Ecossistema' }
-];
-
-const ONBOARDING_LABELS: { key: keyof OrgSummaryRow['onboarding']['steps']; label: string }[] = [
-  { key: 'companyDataComplete', label: 'Dados empresariais e CNPJ concluídos' },
-  { key: 'brandingConfigured', label: 'Logotipo e cores personalizadas' },
-  { key: 'ownerAccountActive', label: 'Conta do proprietário ativa' },
-  { key: 'teamInvited', label: 'Equipe e permissões cadastradas' },
-  { key: 'servicesAndInventorySeeded', label: 'Serviços base e estoque inicial' },
-  { key: 'trainingCompleted', label: 'Treinamento assistido realizado' },
-  { key: 'goLiveApproved', label: 'Aprovação final de entrada em produção' }
-];
+const ONBOARDING_STAGE_LABELS: Record<string, string> = {
+  AWAITING_REGISTRATION: 'Aguardando cadastro',
+  AWAITING_INFO: 'Aguardando info',
+  CONFIGURING: 'Em configuração',
+  TESTING: 'Em testes',
+  COMPLETED: 'Concluída',
+  ACTIVE: 'Ativa'
+};
 
 const STATUS_STYLES: Record<string, string> = {
+  DRAFT: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
   ACTIVE: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   TRIAL: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
   PAST_DUE: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
@@ -178,21 +77,28 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Rascunho',
   ACTIVE: 'Ativa',
   TRIAL: 'Em teste',
   PAST_DUE: 'Inadimplente',
   SUSPENDED: 'Suspensa'
 };
 
-const AurevonAdminPanel: React.FC = () => {
+interface AurevonAdminPanelProps {
+  section?: 'dashboard' | 'organizations' | 'subscriptions' | 'settings';
+}
+
+const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashboard' }) => {
   const navigate = useNavigate();
   const {
     loading: authLoading,
-    session,
+    platformSession,
     platformAdminConfigured,
+    passwordlessMode,
+    enterPlatformDirect,
     setupPlatformAdmin,
     loginPlatformAdmin,
-    logout,
+    logoutPlatform,
     refreshPublicStatus
   } = useAuth();
 
@@ -206,19 +112,23 @@ const AurevonAdminPanel: React.FC = () => {
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
   // Console states
-  const [activeTab, setActiveTab] = useState<'orgs' | 'plans' | 'isolation' | 'audit'>('orgs');
   const [loadingData, setLoadingData] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [kpis, setKpis] = useState({
     totalOrgs: 0,
+    draftOrgs: 0,
     activeOrgs: 0,
     trialOrgs: 0,
     pastDueOrgs: 0,
     suspendedOrgs: 0,
+    activeSubscriptions: 0,
     founderOrgs: 0,
     founderSlotsAvailable: 3,
     payingOrgs: 0,
-    mrr: 0
+    mrr: 0,
+    implementationRevenuePaid: 0,
+    implementationRevenuePending: 0,
+    newOrgsLast30Days: 0
   });
   const [orgs, setOrgs] = useState<OrgSummaryRow[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -234,52 +144,20 @@ const AurevonAdminPanel: React.FC = () => {
   } | null>(null);
   const [runningIso, setRunningIso] = useState(false);
 
-  // Onboarding wizard modal
+  // Onboarding wizard modal & drawer
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
-  const [creatingOrg, setCreatingOrg] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    displayName: '',
-    slug: '',
-    legalName: '',
-    cnpj: '',
-    cityState: '',
-    address: '',
-    phone: '',
-    email: '',
-    responsibleName: '',
-    primaryColor: '#4f46e5',
-    secondaryColor: '#0f172a',
-    osPrefix: 'OS',
-    planCode: 'founders' as 'founders' | 'start' | 'pro' | 'business',
-    isFounder: true,
-    enabledModules: MODULE_LABELS.filter((m) => m.group === 'Núcleo').map((m) => m.key),
-    ownerName: '',
-    ownerUsername: '',
-    ownerEmail: '',
-    ownerPassword: ''
-  });
-
-  // Org detail drawer
   const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null);
-  const [detailTab, setDetailTab] = useState<'general' | 'subscription' | 'onboarding' | 'access'>('general');
-  const [selectedOrgUsers, setSelectedOrgUsers] = useState<OrgUserSummary[]>([]);
-  const [resetPassTarget, setResetPassTarget] = useState('');
-  const [resetPassValue, setResetPassValue] = useState('');
-  const [supportReason, setSupportReason] = useState('');
-  const [supportDuration, setSupportDuration] = useState(60);
-  const [importingLegacy, setImportingLegacy] = useState(false);
-  const [suspendReason, setSuspendReason] = useState('');
+  const [detailTab, setDetailTab] = useState<'dados' | 'brand' | 'commercial' | 'onboarding' | 'access'>('dados');
 
-  const isPlatformAuthenticated = session?.scope === 'platform';
+  const isPlatformAuthenticated = platformSession?.scope === 'platform';
 
   const loadConsoleData = useCallback(async () => {
     if (!isPlatformAuthenticated) return;
     setLoadingData(true);
     try {
       const [overview, logs] = await Promise.all([
-        apiFetch<{ kpis: typeof kpis; organizations: OrgSummaryRow[]; plans: Plan[] }>('/api/platform/overview'),
-        apiFetch<AuditLogEntry[]>('/api/platform/audit-logs')
+        platformApiFetch<{ kpis: typeof kpis; organizations: OrgSummaryRow[]; plans: Plan[] }>('/api/platform/overview'),
+        platformApiFetch<AuditLogEntry[]>('/api/platform/audit-logs')
       ]);
       setKpis(overview.kpis);
       setOrgs(overview.organizations);
@@ -300,14 +178,6 @@ const AurevonAdminPanel: React.FC = () => {
     () => orgs.find((o) => o.organization.id === selectedOrgId) || null,
     [orgs, selectedOrgId]
   );
-
-  useEffect(() => {
-    if (!selectedOrgId || !isPlatformAuthenticated) return;
-    setSuspendReason(selectedOrg?.organization.suspensionReason || '');
-    apiFetch<OrgUserSummary[]>(`/api/platform/organizations/${encodeURIComponent(selectedOrgId)}/users`)
-      .then(setSelectedOrgUsers)
-      .catch(() => setSelectedOrgUsers([]));
-  }, [selectedOrgId, isPlatformAuthenticated, selectedOrg?.organization.suspensionReason]);
 
   const filteredOrgs = useMemo(() => {
     return orgs.filter((row) => {
@@ -357,173 +227,12 @@ const AurevonAdminPanel: React.FC = () => {
     }
   };
 
-  const handleCreateOrg = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCreatingOrg(true);
-    try {
-      await apiFetch('/api/platform/organizations', {
-        method: 'POST',
-        body: JSON.stringify(createForm)
-      });
-      setShowCreateModal(false);
-      setWizardStep(1);
-      setCreateForm({
-        displayName: '',
-        slug: '',
-        legalName: '',
-        cnpj: '',
-        cityState: '',
-        address: '',
-        phone: '',
-        email: '',
-        responsibleName: '',
-        primaryColor: '#4f46e5',
-        secondaryColor: '#0f172a',
-        osPrefix: 'OS',
-        planCode: kpis.founderSlotsAvailable > 0 ? 'founders' : 'start',
-        isFounder: kpis.founderSlotsAvailable > 0,
-        enabledModules: MODULE_LABELS.filter((m) => m.group === 'Núcleo').map((m) => m.key),
-        ownerName: '',
-        ownerUsername: '',
-        ownerEmail: '',
-        ownerPassword: ''
-      });
-      await loadConsoleData();
-      await refreshPublicStatus();
-      flash('ok', 'Nova oficina cadastrada com ambiente isolado!');
-    } catch (err: any) {
-      flash('err', err?.message || 'Falha ao cadastrar oficina.');
-    } finally {
-      setCreatingOrg(false);
-    }
-  };
 
-  const handleStatusChange = async (orgId: string, status: 'ACTIVE' | 'TRIAL' | 'PAST_DUE' | 'SUSPENDED') => {
-    try {
-      await apiFetch(`/api/platform/organizations/${encodeURIComponent(orgId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status, suspensionReason: status === 'SUSPENDED' ? suspendReason : '' })
-      });
-      await loadConsoleData();
-      await refreshPublicStatus();
-      flash('ok', `Status atualizado para ${STATUS_LABELS[status]}.`);
-    } catch (err: any) {
-      flash('err', err?.message || 'Erro ao alterar status.');
-    }
-  };
-
-  const handleToggleModule = async (org: OrgSummaryRow['organization'], modKey: string) => {
-    if (modKey === 'dashboard') return;
-    const has = org.enabledModules.includes(modKey);
-    const next = has
-      ? org.enabledModules.filter((m) => m !== modKey)
-      : [...org.enabledModules, modKey];
-    try {
-      await apiFetch(`/api/platform/organizations/${encodeURIComponent(org.id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ enabledModules: next })
-      });
-      await loadConsoleData();
-      flash('ok', 'Módulos da oficina atualizados.');
-    } catch (err: any) {
-      flash('err', err?.message || 'Erro ao atualizar módulos.');
-    }
-  };
-
-  const handleUpdateSubscription = async (orgId: string, planCode: Plan['code'], status: string) => {
-    try {
-      await apiFetch(`/api/platform/organizations/${encodeURIComponent(orgId)}/subscription`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          planCode,
-          isFounder: planCode === 'founders',
-          status
-        })
-      });
-      await loadConsoleData();
-      flash('ok', 'Assinatura e plano atualizados.');
-    } catch (err: any) {
-      flash('err', err?.message || 'Erro ao atualizar assinatura.');
-    }
-  };
-
-  const handleToggleOnboardingStep = async (
-    orgId: string,
-    stepKey: keyof OrgSummaryRow['onboarding']['steps'],
-    value: boolean
-  ) => {
-    try {
-      await apiFetch(`/api/platform/organizations/${encodeURIComponent(orgId)}/onboarding`, {
-        method: 'PATCH',
-        body: JSON.stringify({ steps: { [stepKey]: value } })
-      });
-      await loadConsoleData();
-    } catch (err: any) {
-      flash('err', err?.message || 'Erro ao atualizar checklist.');
-    }
-  };
-
-  const handleResetPassword = async (orgId: string) => {
-    if (!resetPassValue || resetPassValue.length < 8) {
-      flash('err', 'A senha temporária deve ter pelo menos 8 caracteres.');
-      return;
-    }
-    try {
-      await apiFetch(`/api/platform/organizations/${encodeURIComponent(orgId)}/reset-owner-password`, {
-        method: 'POST',
-        body: JSON.stringify({ username: resetPassTarget || undefined, newPassword: resetPassValue })
-      });
-      setResetPassValue('');
-      const users = await apiFetch<OrgUserSummary[]>(`/api/platform/organizations/${encodeURIComponent(orgId)}/users`);
-      setSelectedOrgUsers(users);
-      flash('ok', 'Senha temporária definida! O usuário precisará alterá-la no próximo login.');
-    } catch (err: any) {
-      flash('err', err?.message || 'Erro ao redefinir senha.');
-    }
-  };
-
-  const handleGrantSupportAccess = async (orgId: string) => {
-    try {
-      await apiFetch('/api/platform/support-access', {
-        method: 'POST',
-        body: JSON.stringify({ organizationId: orgId, reason: supportReason, durationMinutes: supportDuration })
-      });
-      setSupportReason('');
-      await loadConsoleData();
-      flash('ok', 'Autorização temporária de suporte registrada em auditoria.');
-    } catch (err: any) {
-      flash('err', err?.message || 'Erro ao registrar acesso de suporte.');
-    }
-  };
-
-  const handleImportLegacyKaen = async (orgId: string, displayName: string) => {
-    if (!window.confirm(`Importar dados legados do backup kaen_db.json (somente leitura) para "${displayName}"? Senhas antigas em texto puro e chaves privadas serão descartadas automaticamente.`)) {
-      return;
-    }
-    setImportingLegacy(true);
-    try {
-      const res = await apiFetch<any>(
-        `/api/platform/organizations/${encodeURIComponent(orgId)}/import-legacy-kaen`,
-        { method: 'POST' }
-      );
-      await loadConsoleData();
-      const users = await apiFetch<OrgUserSummary[]>(`/api/platform/organizations/${encodeURIComponent(orgId)}/users`);
-      setSelectedOrgUsers(users);
-      flash(
-        'ok',
-        `Backup importado: ${res.importedCounts?.clients || 0} clientes, ${res.importedCounts?.vehicles || 0} veículos, ${res.importedCounts?.orders || 0} OS, ${res.importedUsers || 0} usuário(s) sem senha.`
-      );
-    } catch (err: any) {
-      flash('err', err?.message || 'Erro ao importar backup legado.');
-    } finally {
-      setImportingLegacy(false);
-    }
-  };
 
   const handleRunIsolationTest = async () => {
     setRunningIso(true);
     try {
-      const res = await apiFetch<typeof isoResult>('/api/platform/test-isolation');
+      const res = await platformApiFetch<typeof isoResult>('/api/platform/test-isolation');
       setIsoResult(res);
       await loadConsoleData();
       flash(res?.passed ? 'ok' : 'err', res?.passed ? 'Todos os testes de isolamento passaram.' : 'Falha detectada em um dos testes.');
@@ -570,6 +279,33 @@ const AurevonAdminPanel: React.FC = () => {
           </div>
 
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-5">
+            {passwordlessMode && (
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-3">
+                <p className="text-xs text-emerald-200 leading-relaxed">
+                  <strong>Acesso sem senha ativo (temporário).</strong> Entre diretamente no console corporativo da AUREVON Technology com sessão isolada.
+                </p>
+                <button
+                  type="button"
+                  disabled={authSubmitting}
+                  onClick={async () => {
+                    setAuthError(null);
+                    setAuthSubmitting(true);
+                    try {
+                      await enterPlatformDirect();
+                    } catch (err: any) {
+                      setAuthError(err?.message || 'Erro ao acessar o console.');
+                    } finally {
+                      setAuthSubmitting(false);
+                    }
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {authSubmitting ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+                  Entrar direto no AUREVON Admin (sem senha)
+                </button>
+              </div>
+            )}
+
             {!platformAdminConfigured ? (
               <>
                 <div className="space-y-1.5">
@@ -693,102 +429,200 @@ const AurevonAdminPanel: React.FC = () => {
     );
   }
 
+  const averageTicket = kpis.payingOrgs > 0 ? kpis.mrr / kpis.payingOrgs : 0;
+  const foundersProjectedMrr = kpis.founderOrgs * 139;
+
   return (
-    <div className="min-h-screen bg-[#020617] text-slate-100">
-      {/* Top Executive Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shrink-0">
-              <Layers size={18} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-black text-white truncate">AUREVON Auto · Console SaaS</p>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 truncate">
-                AUREVON Technology · {session?.email || session?.name}
+    <PlatformLayout
+      adminName={platformSession?.name || 'AUREVON Technology'}
+      adminEmail={platformSession?.email || 'admin@aurevon.tech'}
+      loading={loadingData}
+      passwordlessMode={passwordlessMode}
+      onRefresh={loadConsoleData}
+      onLogout={async () => {
+        await logoutPlatform();
+        navigate('/admin', { replace: true });
+      }}
+    >
+      {feedback && (
+        <div
+          className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+            feedback.type === 'ok'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              : 'bg-red-500/10 border-red-500/30 text-red-300'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'ok' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+            <span>{feedback.text}</span>
+          </div>
+          <button type="button" onClick={() => setFeedback(null)} className="cursor-pointer">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* SECTION: SAAS EXECUTIVE DASHBOARD (/admin) */}
+      {section === 'dashboard' && (
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 className="text-2xl font-black text-white tracking-tight">Visão Geral do SaaS</h1>
+              <p className="text-xs text-slate-400">
+                Indicadores executivos, implantações e financeiro da plataforma AUREVON Auto.
               </p>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={loadConsoleData}
-              className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white cursor-pointer"
-              title="Atualizar dados"
+              onClick={() => navigate('/admin/organizations')}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
             >
-              <RefreshCw size={15} className={loadingData ? 'animate-spin' : ''} />
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
-            >
-              <Building2 size={14} /> Login Oficinas
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                await logout();
-                navigate('/aurevon-admin', { replace: true });
-              }}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs font-semibold text-red-300 hover:bg-red-500/10 cursor-pointer"
-            >
-              <LogOut size={14} /> Sair
+              <Plus size={14} /> Gerenciar / Cadastrar Oficinas
             </button>
           </div>
-        </div>
 
-        {/* Navigation tabs */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto pb-0">
-          {[
-            { id: 'orgs', label: 'Oficinas & Onboarding', icon: Building2 },
-            { id: 'plans', label: 'Planos Oficiais', icon: CreditCard },
-            { id: 'isolation', label: 'Segurança & Isolamento', icon: ShieldCheck },
-            { id: 'audit', label: 'Auditoria', icon: FileText }
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'border-indigo-500 text-white'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
-                }`}
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+            {[
+              { label: 'Total Oficinas', value: kpis.totalOrgs, accent: 'text-white' },
+              { label: 'Ativas', value: kpis.activeOrgs, accent: 'text-emerald-400' },
+              { label: 'Rascunhos', value: kpis.draftOrgs, accent: 'text-slate-300' },
+              { label: 'Inadimplentes', value: kpis.pastDueOrgs, accent: 'text-amber-400' },
+              { label: 'Novas (30d)', value: kpis.newOrgsLast30Days, accent: 'text-sky-400' },
+              { label: 'Fundadoras', value: `${kpis.founderOrgs}/3`, accent: 'text-amber-300' },
+              {
+                label: 'MRR Real',
+                value: `R$ ${kpis.mrr.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
+                accent: 'text-indigo-300'
+              }
+            ].map((card) => (
+              <div
+                key={card.label}
+                className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-1"
               >
-                <Icon size={14} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {feedback && (
-          <div
-            className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
-              feedback.type === 'ok'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-red-500/10 border-red-500/30 text-red-300'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {feedback.type === 'ok' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
-              <span>{feedback.text}</span>
-            </div>
-            <button type="button" onClick={() => setFeedback(null)} className="cursor-pointer">
-              <X size={14} />
-            </button>
+                <p className="text-[11px] font-medium text-slate-400">{card.label}</p>
+                <p className={`text-lg font-black tabular-nums ${card.accent}`}>{card.value}</p>
+              </div>
+            ))}
           </div>
-        )}
 
-        {/* TAB 1: OVERVIEW & ORGS */}
-        {activeTab === 'orgs' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-white">Indicadores Financeiros AUREVON</h2>
+                <CreditCard size={16} className="text-indigo-400" />
+              </div>
+              <div className="space-y-2.5 text-xs">
+                <div className="flex justify-between py-2 border-b border-slate-800">
+                  <span className="text-slate-400">MRR (Mensalidades Ativas)</span>
+                  <span className="font-bold text-white tabular-nums">
+                    R$ {kpis.mrr.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between py-2 border-b border-slate-800">
+                  <span className="text-slate-400">Assinaturas Ativas</span>
+                  <span className="font-bold text-indigo-300 tabular-nums">{kpis.activeSubscriptions}</span>
+                </div>
+                <div className="flex justify-between py-2 border-b border-slate-800">
+                  <span className="text-slate-400">Implementação Paga</span>
+                  <span className="font-bold text-emerald-400 tabular-nums">
+                    R$ {kpis.implementationRevenuePaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between py-2 border-b border-slate-800">
+                  <span className="text-slate-400">Implementação Pendente</span>
+                  <span className="font-bold text-amber-300 tabular-nums">
+                    R$ {kpis.implementationRevenuePending.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between py-2 border-b border-slate-800">
+                  <span className="text-slate-400">Ticket Médio (Pagantes: {kpis.payingOrgs})</span>
+                  <span className="font-bold text-slate-200 tabular-nums">
+                    R$ {averageTicket.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex justify-between py-2">
+                  <span className="text-slate-400">Projeção pós-Founders</span>
+                  <span className="font-bold text-amber-300 tabular-nums">
+                    + R$ {foundersProjectedMrr.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/mês
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-white">Clientes da Plataforma & Implantação</h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin/organizations')}
+                  className="text-xs font-semibold text-indigo-400 hover:text-indigo-300 cursor-pointer"
+                >
+                  Ver todas ({orgs.length})
+                </button>
+              </div>
+              <div className="space-y-3">
+                {orgs.slice(0, 5).map((row) => (
+                  <div
+                    key={row.organization.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-950/60 border border-slate-800"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-9 h-9 rounded-lg flex items-center justify-center text-white text-xs font-black shrink-0"
+                        style={{ backgroundColor: row.settings?.primaryColor || '#4f46e5' }}
+                      >
+                        {row.organization.displayName.slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">
+                          {row.organization.displayName}
+                          {row.organization.isFounder && (
+                            <span className="ml-2 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              FOUNDER #{row.organization.founderSlot || 1}
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-slate-400 font-mono truncate">
+                          {row.organization.slug} · Plano {row.organization.planCode.toUpperCase()}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4 shrink-0">
+                      <div className="w-28">
+                        <div className="flex justify-between text-[10px] text-slate-400 mb-1">
+                          <span>Implantação</span>
+                          <span className="font-mono text-white">{row.onboarding.progressPercent}%</span>
+                        </div>
+                        <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-indigo-500 rounded-full"
+                            style={{ width: `${row.onboarding.progressPercent}%` }}
+                          />
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          STATUS_STYLES[row.organization.status] || STATUS_STYLES.TRIAL
+                        }`}
+                      >
+                        {STATUS_LABELS[row.organization.status] || row.organization.status}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+                {orgs.length === 0 && (
+                  <p className="text-xs text-slate-500 py-6 text-center">
+                    Nenhuma oficina cadastrada ainda.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION: ORGANIZATIONS & ONBOARDING (/admin/organizations) */}
+      {section === 'organizations' && (
           <div className="space-y-6">
             {/* Real KPI Grid */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -837,6 +671,7 @@ const AurevonAdminPanel: React.FC = () => {
                   className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="ALL">Todos os status</option>
+                  <option value="DRAFT">Rascunhos</option>
                   <option value="ACTIVE">Ativas</option>
                   <option value="TRIAL">Em teste</option>
                   <option value="PAST_DUE">Inadimplentes</option>
@@ -846,15 +681,7 @@ const AurevonAdminPanel: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  setCreateForm((prev) => ({
-                    ...prev,
-                    planCode: kpis.founderSlotsAvailable > 0 ? 'founders' : 'start',
-                    isFounder: kpis.founderSlotsAvailable > 0
-                  }));
-                  setWizardStep(1);
-                  setShowCreateModal(true);
-                }}
+                onClick={() => setShowCreateModal(true)}
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 <Plus size={15} /> Cadastrar Nova Oficina
@@ -880,7 +707,7 @@ const AurevonAdminPanel: React.FC = () => {
                       key={org.id}
                       onClick={() => {
                         setSelectedOrgId(org.id);
-                        setDetailTab('general');
+                        setDetailTab('dados');
                       }}
                       className="bg-slate-900 border border-slate-800 hover:border-indigo-500/60 rounded-2xl p-5 space-y-4 transition-all cursor-pointer"
                     >
@@ -922,6 +749,27 @@ const AurevonAdminPanel: React.FC = () => {
                         </span>
                         <span className="text-slate-400 flex items-center gap-1">
                           <Users size={12} /> {usersCount} usuário(s)
+                        </span>
+                        {row.implementationFee && (
+                          <span
+                            className={`px-2 py-0.5 rounded-md border font-semibold ${
+                              row.implementationFee.status === 'PAID'
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                                : row.implementationFee.status === 'WAIVED'
+                                ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
+                                : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+                            }`}
+                          >
+                            Impl.:{' '}
+                            {row.implementationFee.status === 'PAID'
+                              ? 'Paga'
+                              : row.implementationFee.status === 'WAIVED'
+                              ? 'Isenta'
+                              : `Pendente R$ ${row.implementationFee.amount}`}
+                          </span>
+                        )}
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 font-semibold">
+                          {ONBOARDING_STAGE_LABELS[onboarding.status] || onboarding.status}
                         </span>
                         {org.legacyImport && (
                           <span className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold">
@@ -971,55 +819,139 @@ const AurevonAdminPanel: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 2: PLANS */}
-        {activeTab === 'plans' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {plans.map((plan) => (
-              <div
-                key={plan.code}
-                className={`rounded-2xl p-5 border flex flex-col justify-between space-y-4 ${
-                  plan.isFoundersProgram
-                    ? 'bg-gradient-to-b from-indigo-950/60 to-slate-900 border-indigo-500/50'
-                    : 'bg-slate-900 border-slate-800'
-                }`}
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-base font-bold text-white">{plan.name}</h3>
-                    {plan.isFoundersProgram && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                        {kpis.founderSlotsAvailable} vaga(s)
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-400 leading-relaxed">{plan.description}</p>
-                  <div className="pt-2">
-                    <p className="text-2xl font-black text-white tabular-nums">
-                      {plan.monthlyPrice === 0 ? 'R$ 0' : `R$ ${plan.monthlyPrice}`}
-                      <span className="text-xs font-medium text-slate-400"> /mês</span>
-                    </p>
-                    {plan.isFoundersProgram && (
-                      <p className="text-[11px] text-emerald-400 font-semibold">
-                        12 meses gratuitos (após: R$ {plan.regularMonthlyPrice}/mês)
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <div className="space-y-2 pt-3 border-t border-slate-800 text-xs text-slate-300">
-                  <p>Até <strong>{plan.maxUsers}</strong> usuários ativos</p>
-                  <p><strong>{plan.includedModules.length}</strong> módulos incluídos</p>
-                  {plan.limitOrganizations && (
-                    <p className="text-amber-300">Limite: {plan.limitOrganizations} oficinas</p>
-                  )}
-                </div>
+        {/* SECTION: SUBSCRIPTIONS, PLANS & FOUNDERS (/admin/subscriptions) */}
+        {section === 'subscriptions' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl font-black text-white tracking-tight">Planos, Assinaturas & Founders</h1>
+              <p className="text-xs text-slate-400">
+                Controle comercial, MRR, taxa de implementação separada e programa exclusivo de 3 oficinas fundadoras.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
+              <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-400" />
+              <div>
+                <strong>Integração Cakto aguardando link/documentação oficial.</strong> Os registros comerciais, taxas de implementação (R$ 250–400) e histórico de pagamentos já estão ativos por oficina. Assim que os dados oficiais forem fornecidos, o checkout e os webhooks automáticos serão conectados.
               </div>
-            ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {plans.map((plan) => (
+                <div
+                  key={plan.code}
+                  className={`rounded-2xl p-5 border flex flex-col justify-between space-y-4 ${
+                    plan.isFoundersProgram
+                      ? 'bg-gradient-to-b from-indigo-950/60 to-slate-900 border-indigo-500/50'
+                      : 'bg-slate-900 border-slate-800'
+                  }`}
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-base font-bold text-white">{plan.name}</h3>
+                      {plan.isFoundersProgram && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          {kpis.founderSlotsAvailable} vaga(s)
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-400 leading-relaxed">{plan.description}</p>
+                    <div className="pt-2">
+                      <p className="text-2xl font-black text-white tabular-nums">
+                        {plan.monthlyPrice === 0 ? 'R$ 0' : `R$ ${plan.monthlyPrice}`}
+                        <span className="text-xs font-medium text-slate-400"> /mês</span>
+                      </p>
+                      {plan.isFoundersProgram && (
+                        <p className="text-[11px] text-emerald-400 font-semibold">
+                          12 meses gratuitos (após: R$ {plan.regularMonthlyPrice}/mês)
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-2 pt-3 border-t border-slate-800 text-xs text-slate-300">
+                    <p>Até <strong>{plan.maxUsers}</strong> usuários ativos</p>
+                    <p><strong>{plan.includedModules.length}</strong> módulos incluídos</p>
+                    {plan.limitOrganizations && (
+                      <p className="text-amber-300">Limite: {plan.limitOrganizations} oficinas</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+              <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+                <h2 className="text-sm font-bold text-white">Assinaturas Ativas & Programa Founders</h2>
+                <span className="text-xs text-slate-400 tabular-nums">
+                  {kpis.founderOrgs}/3 vagas Founders ocupadas
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-950/60 text-slate-400">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Oficina</th>
+                      <th className="px-4 py-3 font-semibold">Plano</th>
+                      <th className="px-4 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 font-semibold">Valor Mensal</th>
+                      <th className="px-4 py-3 font-semibold">Vigência</th>
+                      <th className="px-4 py-3 font-semibold text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/80">
+                    {orgs.map((row) => (
+                      <tr key={row.organization.id} className="hover:bg-slate-800/40">
+                        <td className="px-4 py-3 font-semibold text-white">
+                          {row.organization.displayName}
+                          {row.organization.isFounder && (
+                            <span className="ml-2 text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                              FOUNDER #{row.organization.founderSlot || 1}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 uppercase font-mono text-indigo-300">{row.subscription.planCode}</td>
+                        <td className="px-4 py-3">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${STATUS_STYLES[row.organization.status] || STATUS_STYLES.TRIAL}`}>
+                            {STATUS_LABELS[row.organization.status] || row.organization.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 tabular-nums text-slate-200">
+                          R$ {Number(row.subscription.monthlyAmount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-4 py-3 text-slate-400 font-mono text-[11px]">
+                          {row.subscription.currentPeriodEnd
+                            ? new Date(row.subscription.currentPeriodEnd).toLocaleDateString('pt-BR')
+                            : '-'}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedOrgId(row.organization.id);
+                              setDetailTab('commercial');
+                            }}
+                            className="text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer"
+                          >
+                            Gerenciar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         )}
 
-        {/* TAB 3: ISOLATION & SECURITY */}
-        {activeTab === 'isolation' && (
-          <div className="space-y-5">
+        {/* SECTION: SECURITY, ISOLATION & AUDIT (/admin/settings) */}
+        {section === 'settings' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-2xl font-black text-white tracking-tight">Segurança, Isolamento & Auditoria</h1>
+              <p className="text-xs text-slate-400">
+                Verificação ativa da arquitetura multi-tenant, registros de auditoria e governança LGPD.
+              </p>
+            </div>
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
@@ -1089,11 +1021,6 @@ const AurevonAdminPanel: React.FC = () => {
               <p>• Todas as senhas novas usam hash <code className="text-slate-200">scrypt</code> com salt aleatório e sessões assinadas com HMAC-SHA256.</p>
               <p>• Endpoints legados compartilhados (<code className="text-slate-200">/api/sync/*</code>, <code className="text-slate-200">/api/rooms/*</code>) foram desativados permanentemente (HTTP 410).</p>
             </div>
-          </div>
-        )}
-
-        {/* TAB 4: AUDIT LOGS */}
-        {activeTab === 'audit' && (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
             <div className="p-4 border-b border-slate-800 flex items-center justify-between">
               <h2 className="text-sm font-bold text-white">Registro de Auditoria da Plataforma</h2>
@@ -1140,601 +1067,37 @@ const AurevonAdminPanel: React.FC = () => {
               </table>
             </div>
           </div>
+          </div>
         )}
-      </main>
 
-      {/* ONBOARDING WIZARD MODAL */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl">
-            <div className="p-5 border-b border-slate-800 flex items-center justify-between sticky top-0 bg-slate-900 z-10">
-              <div>
-                <h2 className="text-base font-bold text-white">Cadastrar Nova Oficina</h2>
-                <p className="text-xs text-slate-400">Etapa {wizardStep} de 3 — Implantação assistida AUREVON</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateOrg} className="p-6 space-y-5">
-              {wizardStep === 1 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Nome de exibição *</label>
-                    <input
-                      type="text"
-                      required
-                      value={createForm.displayName}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const autoSlug = val
-                          .normalize('NFD')
-                          .replace(/[\u0300-\u036f]/g, '')
-                          .toLowerCase()
-                          .replace(/[^a-z0-9]+/g, '-')
-                          .replace(/^-+|-+$/g, '');
-                        setCreateForm((p) => ({
-                          ...p,
-                          displayName: val,
-                          slug: p.slug ? p.slug : autoSlug
-                        }));
-                      }}
-                      placeholder="Ex.: Auto Center Modelo"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Código / Slug único *</label>
-                    <input
-                      type="text"
-                      required
-                      value={createForm.slug}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, slug: e.target.value }))}
-                      placeholder="ex.: auto-center-modelo"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">CNPJ</label>
-                    <input
-                      type="text"
-                      value={createForm.cnpj}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, cnpj: e.target.value }))}
-                      placeholder="00.000.000/0001-00"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Razão Social</label>
-                    <input
-                      type="text"
-                      value={createForm.legalName}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, legalName: e.target.value }))}
-                      placeholder="Razão social LTDA"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Cidade / UF</label>
-                    <input
-                      type="text"
-                      value={createForm.cityState}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, cityState: e.target.value }))}
-                      placeholder="São Paulo/SP"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Telefone / WhatsApp</label>
-                    <input
-                      type="text"
-                      value={createForm.phone}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, phone: e.target.value }))}
-                      placeholder="(11) 99999-9999"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Endereço</label>
-                    <input
-                      type="text"
-                      value={createForm.address}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, address: e.target.value }))}
-                      placeholder="Rua, número, bairro"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Cor primária</label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="color"
-                        value={createForm.primaryColor}
-                        onChange={(e) => setCreateForm((p) => ({ ...p, primaryColor: e.target.value }))}
-                        className="w-10 h-9 rounded bg-slate-950 border border-slate-700 cursor-pointer"
-                      />
-                      <input
-                        type="text"
-                        value={createForm.primaryColor}
-                        onChange={(e) => setCreateForm((p) => ({ ...p, primaryColor: e.target.value }))}
-                        className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Prefixo das OS</label>
-                    <input
-                      type="text"
-                      value={createForm.osPrefix}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, osPrefix: e.target.value.toUpperCase() }))}
-                      placeholder="OS"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono text-white"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {wizardStep === 2 && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {plans.map((p) => {
-                      const disabled = p.isFoundersProgram && kpis.founderSlotsAvailable <= 0;
-                      const selected = createForm.planCode === p.code;
-                      return (
-                        <button
-                          key={p.code}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() =>
-                            setCreateForm((prev) => ({
-                              ...prev,
-                              planCode: p.code,
-                              isFounder: p.isFoundersProgram,
-                              enabledModules: [...p.includedModules]
-                            }))
-                          }
-                          className={`p-4 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-40 ${
-                            selected
-                              ? 'bg-indigo-600/15 border-indigo-500 text-white'
-                              : 'bg-slate-950 border-slate-800 text-slate-300'
-                          }`}
-                        >
-                          <p className="text-sm font-bold">{p.name}</p>
-                          <p className="text-xs text-slate-400 mt-0.5">
-                            {p.isFoundersProgram
-                              ? `12 meses grátis (${kpis.founderSlotsAvailable} vagas)`
-                              : `R$ ${p.monthlyPrice}/mês • até ${p.maxUsers} usuários`}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="space-y-2 pt-2">
-                    <p className="text-xs font-semibold text-slate-300">Módulos habilitados</p>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {MODULE_LABELS.map((m) => {
-                        const checked = createForm.enabledModules.includes(m.key);
-                        return (
-                          <label
-                            key={m.key}
-                            className="flex items-center gap-2 p-2 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-300 cursor-pointer"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={m.key === 'dashboard'}
-                              onChange={() => {
-                                setCreateForm((prev) => ({
-                                  ...prev,
-                                  enabledModules: checked
-                                    ? prev.enabledModules.filter((k) => k !== m.key)
-                                    : [...prev.enabledModules, m.key]
-                                }));
-                              }}
-                            />
-                            <span className="truncate">{m.label}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {wizardStep === 3 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="sm:col-span-2 p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs text-indigo-200">
-                    Defina o primeiro administrador (Dono) desta oficina. A senha será protegida com hash <code className="text-white">scrypt</code>.
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Nome do proprietário *</label>
-                    <input
-                      type="text"
-                      required
-                      value={createForm.ownerName}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, ownerName: e.target.value }))}
-                      placeholder="Nome completo"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">Login (username) *</label>
-                    <input
-                      type="text"
-                      required
-                      minLength={3}
-                      value={createForm.ownerUsername}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, ownerUsername: e.target.value }))}
-                      placeholder="ex.: diretor"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">E-mail do proprietário *</label>
-                    <input
-                      type="email"
-                      required
-                      value={createForm.ownerEmail}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, ownerEmail: e.target.value }))}
-                      placeholder="dono@oficina.com"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
-                      Senha inicial (mínimo 8 caracteres) *
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={createForm.ownerPassword}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, ownerPassword: e.target.value }))}
-                      placeholder="••••••••"
-                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-4 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => (wizardStep > 1 ? setWizardStep((s) => (s - 1) as any) : setShowCreateModal(false))}
-                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer"
-                >
-                  {wizardStep > 1 ? 'Voltar' : 'Cancelar'}
-                </button>
-                {wizardStep < 3 ? (
-                  <button
-                    type="button"
-                    onClick={() => setWizardStep((s) => (s + 1) as any)}
-                    className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
-                  >
-                    Próxima Etapa
-                  </button>
-                ) : (
-                  <button
-                    type="submit"
-                    disabled={creatingOrg}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 disabled:opacity-60 cursor-pointer"
-                  >
-                    {creatingOrg ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                    Criar Ambiente da Oficina
-                  </button>
-                )}
-              </div>
-            </form>
-          </div>
-        </div>
+        <OrgCreateModal
+          plans={plans}
+          founderSlotsAvailable={kpis.founderSlotsAvailable}
+          onClose={() => setShowCreateModal(false)}
+          onCreated={async (msg) => {
+            setShowCreateModal(false);
+            await loadConsoleData();
+            await refreshPublicStatus();
+            flash('ok', msg);
+          }}
+        />
       )}
 
-      {/* ORGANIZATION DETAIL DRAWER */}
       {selectedOrg && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex justify-end">
-          <div className="w-full max-w-xl bg-slate-900 border-l border-slate-800 h-full overflow-y-auto p-6 space-y-5">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-white">{selectedOrg.organization.displayName}</h2>
-                <p className="text-xs font-mono text-slate-400">
-                  {selectedOrg.organization.slug} • ID: {selectedOrg.organization.id}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedOrgId(null)}
-                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1 border-b border-slate-800 overflow-x-auto">
-              {[
-                { id: 'general', label: 'Status & Módulos' },
-                { id: 'subscription', label: 'Assinatura' },
-                { id: 'onboarding', label: 'Implantação' },
-                { id: 'access', label: 'Acessos & Legado' }
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setDetailTab(t.id as any)}
-                  className={`px-3 py-2 text-xs font-semibold border-b-2 whitespace-nowrap cursor-pointer ${
-                    detailTab === t.id
-                      ? 'border-indigo-500 text-white'
-                      : 'border-transparent text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
-            {detailTab === 'general' && (
-              <div className="space-y-5">
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                  <p className="text-xs font-bold text-white">Situação Operacional</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(selectedOrg.organization.id, 'ACTIVE')}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <PlayCircle size={14} /> Ativar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(selectedOrg.organization.id, 'TRIAL')}
-                      className="px-3 py-1.5 rounded-lg bg-sky-600/20 border border-sky-500/40 text-sky-300 text-xs font-bold cursor-pointer"
-                    >
-                      Colocar em Teste
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(selectedOrg.organization.id, 'PAST_DUE')}
-                      className="px-3 py-1.5 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer"
-                    >
-                      Inadimplente
-                    </button>
-                  </div>
-                  <div className="space-y-2 pt-2 border-t border-slate-800">
-                    <input
-                      type="text"
-                      value={suspendReason}
-                      onChange={(e) => setSuspendReason(e.target.value)}
-                      placeholder="Motivo da suspensão (opcional)"
-                      className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(selectedOrg.organization.id, 'SUSPENDED')}
-                      className="px-3 py-1.5 rounded-lg bg-red-600/20 border border-red-500/40 text-red-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <PauseCircle size={14} /> Suspender Ambiente
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-white">Módulos Ativos</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {MODULE_LABELS.map((m) => {
-                      const active = selectedOrg.organization.enabledModules.includes(m.key);
-                      return (
-                        <label
-                          key={m.key}
-                          className="flex items-center justify-between p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs cursor-pointer"
-                        >
-                          <span className="text-slate-200 truncate">{m.label}</span>
-                          <input
-                            type="checkbox"
-                            checked={active}
-                            disabled={m.key === 'dashboard'}
-                            onChange={() => handleToggleModule(selectedOrg.organization, m.key)}
-                          />
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {detailTab === 'subscription' && (
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
-                  <p className="text-slate-400">Plano atual</p>
-                  <p className="text-base font-bold text-white">
-                    {selectedOrg.organization.isFounder
-                      ? `Programa Fundadores (#${selectedOrg.organization.founderSlot}/3 — 12m grátis)`
-                      : selectedOrg.subscription.planCode.toUpperCase()}
-                  </p>
-                  <p className="text-slate-300">
-                    Valor mensal: <strong>R$ {selectedOrg.subscription.monthlyAmount.toFixed(2)}</strong> • Status: {selectedOrg.subscription.status}
-                  </p>
-                  <p className="text-slate-500">
-                    Vigência até {new Date(selectedOrg.subscription.currentPeriodEnd).toLocaleDateString('pt-BR')}
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-white">Alterar Plano</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {plans.map((p) => (
-                      <button
-                        key={p.code}
-                        type="button"
-                        onClick={() => handleUpdateSubscription(selectedOrg.organization.id, p.code, 'ACTIVE')}
-                        className={`p-3 rounded-xl border text-left text-xs cursor-pointer ${
-                          selectedOrg.subscription.planCode === p.code
-                            ? 'bg-indigo-600/20 border-indigo-500 text-white'
-                            : 'bg-slate-950 border-slate-800 text-slate-300'
-                        }`}
-                      >
-                        <p className="font-bold">{p.name}</p>
-                        <p className="text-slate-400">
-                          {p.monthlyPrice === 0 ? '12m grátis' : `R$ ${p.monthlyPrice}/mês`}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {detailTab === 'onboarding' && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-white flex items-center gap-2">
-                    <ClipboardCheck size={15} className="text-indigo-400" /> Progresso de Implantação
-                  </span>
-                  <span className="font-mono font-bold text-indigo-300">
-                    {selectedOrg.onboarding.progressPercent}%
-                  </span>
-                </div>
-                {ONBOARDING_LABELS.map((item) => {
-                  const done = selectedOrg.onboarding.steps[item.key];
-                  return (
-                    <label
-                      key={item.key}
-                      className="flex items-center gap-3 p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={done}
-                        onChange={(e) =>
-                          handleToggleOnboardingStep(selectedOrg.organization.id, item.key, e.target.checked)
-                        }
-                      />
-                      <span className={done ? 'text-emerald-300 line-through' : 'text-slate-200'}>
-                        {item.label}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-
-            {detailTab === 'access' && (
-              <div className="space-y-5">
-                {/* Users list & temp password reset */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                  <p className="text-xs font-bold text-white flex items-center gap-2">
-                    <KeyRound size={14} className="text-indigo-400" /> Usuários & Redefinição de Senha
-                  </p>
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                    {selectedOrgUsers.map((u) => (
-                      <div
-                        key={u.id}
-                        className="flex items-center justify-between text-[11px] p-2 rounded-lg bg-slate-900 border border-slate-800"
-                      >
-                        <div>
-                          <span className="font-semibold text-white">{u.name}</span>{' '}
-                          <span className="font-mono text-slate-400">({u.username})</span>
-                          {u.mustResetPassword && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[9px] font-bold">
-                              TROCA PENDENTE
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-slate-400">{u.role}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-800">
-                    <input
-                      type="text"
-                      value={resetPassTarget}
-                      onChange={(e) => setResetPassTarget(e.target.value)}
-                      placeholder="username (vazio = Dono)"
-                      className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-white"
-                    />
-                    <input
-                      type="password"
-                      value={resetPassValue}
-                      onChange={(e) => setResetPassValue(e.target.value)}
-                      placeholder="Nova senha temporária (8+)"
-                      className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleResetPassword(selectedOrg.organization.id)}
-                    className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
-                  >
-                    Definir Senha Temporária
-                  </button>
-                </div>
-
-                {/* Timed LGPD support grant */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                  <p className="text-xs font-bold text-white flex items-center gap-2">
-                    <ShieldCheck size={14} className="text-emerald-400" /> Autorização de Suporte (LGPD)
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    Registre formalmente o motivo e duração antes de qualquer atendimento técnico nesta oficina.
-                  </p>
-                  <input
-                    type="text"
-                    value={supportReason}
-                    onChange={(e) => setSupportReason(e.target.value)}
-                    placeholder="Motivo detalhado do suporte..."
-                    className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-                  />
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={supportDuration}
-                      onChange={(e) => setSupportDuration(Number(e.target.value))}
-                      className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white"
-                    >
-                      <option value={30}>30 minutos</option>
-                      <option value={60}>1 hora</option>
-                      <option value={120}>2 horas</option>
-                      <option value={240}>4 horas</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => handleGrantSupportAccess(selectedOrg.organization.id)}
-                      className="flex-1 py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold cursor-pointer"
-                    >
-                      Registrar Autorização
-                    </button>
-                  </div>
-                </div>
-
-                {/* Explicit read-only legacy backup importer */}
-                <div className="p-4 rounded-xl bg-amber-500/5 border border-amber-500/25 space-y-3">
-                  <p className="text-xs font-bold text-amber-300 flex items-center gap-2">
-                    <Database size={14} /> Importar Backup Legado (kaen_db.json)
-                  </p>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
-                    Lê o arquivo <code className="text-white">kaen_db.json</code> em modo somente leitura e importa
-                    clientes, veículos e OS de forma idempotente exclusivamente para esta oficina. Senhas antigas em texto puro e
-                    chaves privadas VAPID são descartadas automaticamente.
-                  </p>
-                  <button
-                    type="button"
-                    disabled={importingLegacy}
-                    onClick={() => handleImportLegacyKaen(selectedOrg.organization.id, selectedOrg.organization.displayName)}
-                    className="w-full py-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
-                  >
-                    {importingLegacy ? <Loader2 size={14} className="animate-spin" /> : <Database size={14} />}
-                    Importar Backup para esta Oficina
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <OrgCommercialDrawer
+          orgRow={selectedOrg}
+          plans={plans}
+          initialTab={detailTab}
+          onClose={() => setSelectedOrgId(null)}
+          onRefresh={async () => {
+            await loadConsoleData();
+            await refreshPublicStatus();
+          }}
+          onFeedback={flash}
+        />
       )}
-    </div>
+    </PlatformLayout>
   );
 };
 

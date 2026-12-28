@@ -4,6 +4,7 @@ import {
   Wrench, Copy, Check, ExternalLink, Sparkles, Phone
 } from 'lucide-react';
 import { ServiceOrder, UserSession } from '../types';
+import { useAuth } from '../src/contexts/AuthContext';
 
 interface WhatsAppHubProps {
   session?: UserSession;
@@ -21,11 +22,14 @@ export const WhatsAppHub: React.FC<WhatsAppHubProps> = ({ session }) => {
   const [messageText, setMessageText] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const tenant = session?.username || 'rafael';
+  const { organization, settings } = useAuth();
+  const brandName = settings?.tradeName || settings?.displayName || organization?.displayName || 'Oficina';
+  const brandAddress = settings?.address || settings?.cityState || '';
+  const tenant = organization?.id || session?.username || '';
 
   useEffect(() => {
     const loadData = () => {
-      const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`) || localStorage.getItem('kaenpro_rafael_orders');
+      const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`);
       if (savedOrders) {
         try {
           const parsed = JSON.parse(savedOrders);
@@ -52,28 +56,28 @@ export const WhatsAppHub: React.FC<WhatsAppHubProps> = ({ session }) => {
     let text = '';
     switch (templateType) {
       case 'AGENDAMENTO':
-        text = `Olá, *${client}*! Tudo bem? 👋\n\nAqui é da *MM Car Auto Center*.\nConfirmamos o agendamento de atendimento do seu *${vehicle}* em nossa oficina.\n\n📍 Endereço: Rua Joaquim Marques Alves, 765 - Registro/SP\nNossa equipe já está pronta para receber seu veículo!`;
+        text = `Olá, *${client}*! Tudo bem? 👋\n\nAqui é da *${brandName}*.\nConfirmamos o agendamento de atendimento do seu *${vehicle}* em nossa oficina.${brandAddress ? `\n\n📍 Endereço: ${brandAddress}` : ''}\nNossa equipe já está pronta para receber seu veículo!`;
         break;
 
       case 'ORCAMENTO':
-        text = `Olá, *${client}*! 👋\n\nA equipe técnica da *MM Car Auto Center* finalizou o diagnóstico do seu *${vehicle}* (OS ${osNum}).\n\nTotal orçado: *${total}* (com garantia de 90 dias em peças e mão de obra).\n\nPara visualizar o laudo técnico completo e autorizar o serviço, basta nos responder com *AUTORIZADO* por aqui!`;
+        text = `Olá, *${client}*! 👋\n\nA equipe técnica da *${brandName}* finalizou o diagnóstico do seu *${vehicle}* (OS ${osNum}).\n\nTotal orçado: *${total}* (com garantia de 90 dias em peças e mão de obra).\n\nPara visualizar o laudo técnico completo e autorizar o serviço, basta nos responder com *AUTORIZADO* por aqui!`;
         break;
 
       case 'CARRO_PRONTO':
-        text = `🏁 *SEU VEÍCULO ESTÁ PRONTO!* 🚗💨\n\nOlá, *${client}*! Os serviços realizados no seu *${vehicle}* foram concluídos com sucesso pela equipe da *MM Car Auto Center*.\n\nTodos os testes de pista e inspeção de saída foram aprovados. Você já pode retirar seu carro quando desejar!\n\nAgradecemos a confiança!`;
+        text = `🏁 *SEU VEÍCULO ESTÁ PRONTO!* 🚗💨\n\nOlá, *${client}*! Os serviços realizados no seu *${vehicle}* foram concluídos com sucesso pela equipe da *${brandName}*.\n\nTodos os testes de pista e inspeção de saída foram aprovados. Você já pode retirar seu carro quando desejar!\n\nAgradecemos a confiança!`;
         break;
 
       case 'AGRADECIMENTO':
-        text = `Olá, *${client}*! Tudo bem? Passando para agradecer pela confiança na equipe da *MM Car Auto Center*.\n\nEsperamos que a entrega do seu *${vehicle}* tenha superado suas expectativas! Qualquer dúvida, estamos sempre à sua total disposição.`;
+        text = `Olá, *${client}*! Tudo bem? Passando para agradecer pela confiança na equipe da *${brandName}*.\n\nEsperamos que a entrega do seu *${vehicle}* tenha superado suas expectativas! Qualquer dúvida, estamos sempre à sua total disposição.`;
         break;
 
       case 'REVISAO':
-        text = `🚨 *LEMBRETE PREVENTIVO MM CAR* 🚗\n\nOlá, *${client}*! Passando para lembrar que já se aproxima o período de revisão preventiva de óleo, filtros e pastilhas do seu *${vehicle}*.\n\nPrevenir é sempre mais seguro e econômico do que remediar. Gostaria de agendar um horário nesta semana?`;
+        text = `🚨 *LEMBRETE PREVENTIVO — ${brandName.toUpperCase()}* 🚗\n\nOlá, *${client}*! Passando para lembrar que já se aproxima o período de revisão preventiva de óleo, filtros e pastilhas do seu *${vehicle}*.\n\nPrevenir é sempre mais seguro e econômico do que remediar. Gostaria de agendar um horário nesta semana?`;
         break;
     }
 
     setMessageText(text);
-  }, [templateType, selectedOs, customName, customPhone]);
+  }, [templateType, selectedOs, customName, customPhone, brandName, brandAddress]);
 
   const handleSelectOs = (os: ServiceOrder) => {
     setSelectedOs(os);
@@ -105,7 +109,7 @@ export const WhatsAppHub: React.FC<WhatsAppHubProps> = ({ session }) => {
             <span>Central Oficial de Mensagens Operacionais</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black uppercase tracking-tight text-white mt-1 italic">
-            WhatsApp Hub da MM Car
+            WhatsApp Hub — {brandName}
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
             Comunicação humanizada e ágil: confirmação de agendamento, envio de orçamento, aviso de pronto e pós-venda.

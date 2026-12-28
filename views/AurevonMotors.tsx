@@ -47,7 +47,7 @@ const EXPENSE_CATEGORIES: DealershipExpense['category'][] = [
 ];
 
 export const AurevonMotors: React.FC<AurevonMotorsProps> = ({ session, syncData }) => {
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
   const activeUsername = session?.realUsername || session?.activeUser || 'Operador';
 
   const [tab, setTab] = useState<'ESTOQUE' | 'VENDAS' | 'LEADS'>('ESTOQUE');

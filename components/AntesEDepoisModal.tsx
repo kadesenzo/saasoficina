@@ -6,8 +6,8 @@ import {
 } from 'lucide-react';
 import { ServiceOrder, ProofPhoto, UserSession } from '../types';
 import html2canvas from 'html2canvas';
-import { MMCarLogo } from './MMCarLogo';
 import { loadMMCarFiscalConfig } from '../src/utils/workshopHelpers';
+import { useAuth } from '../src/contexts/AuthContext';
 
 interface AntesEDepoisModalProps {
   isOpen: boolean;
@@ -137,7 +137,11 @@ export const AntesEDepoisModal: React.FC<AntesEDepoisModalProps> = ({
     await syncData('orders', updatedOrders);
   };
 
-  const fiscal = loadMMCarFiscalConfig(session?.username || 'rafael');
+  const { organization, settings } = useAuth();
+  const orgId = organization?.id || session?.username || '';
+  const fiscal = loadMMCarFiscalConfig(orgId, settings);
+  const brandName = fiscal.tradeName || settings?.displayName || 'Oficina';
+  const brandColor = settings?.primaryColor || '#4f46e5';
 
   const downloadDossierImage = async () => {
     if (!reportDossierRef.current) return;
@@ -150,7 +154,8 @@ export const AntesEDepoisModal: React.FC<AntesEDepoisModalProps> = ({
         useCORS: true
       });
       const link = document.createElement('a');
-      link.download = `MMCAR_LAUDO_ANTES_DEPOIS_${os.osNumber}.png`;
+      const safeBrand = brandName.replace(/[^a-zA-Z0-9]+/g, '_').toUpperCase();
+      link.download = `${safeBrand}_LAUDO_ANTES_DEPOIS_${os.osNumber}.png`;
       link.href = canvas.toDataURL('image/png', 1.0);
       link.click();
     } catch (err) {
@@ -259,11 +264,20 @@ export const AntesEDepoisModal: React.FC<AntesEDepoisModalProps> = ({
                 {/* Dossier Header */}
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/10 pb-6">
                   <div className="flex items-center gap-3">
-                    <MMCarLogo variant="icon" className="w-12 h-12" theme="dark" />
+                    {settings?.logoUrl ? (
+                      <img src={settings.logoUrl} alt={brandName} className="w-12 h-12 rounded-xl object-contain bg-white p-1" />
+                    ) : (
+                      <div
+                        className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-black text-base"
+                        style={{ backgroundColor: brandColor }}
+                      >
+                        {brandName.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
                     <div>
-                      <h1 className="text-xl font-black uppercase italic tracking-tight">{fiscal.tradeName}</h1>
+                      <h1 className="text-xl font-black uppercase italic tracking-tight">{brandName}</h1>
                       <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
-                        CNPJ {fiscal.cnpj} • {fiscal.phone || '(13) 99689-2958'}
+                        {[fiscal.cnpj ? `CNPJ ${fiscal.cnpj}` : '', settings?.whatsapp || fiscal.phone].filter(Boolean).join(' • ')}
                       </p>
                       <p className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest">
                         Laudo Técnico & Vistoria Comparativa de Pátio

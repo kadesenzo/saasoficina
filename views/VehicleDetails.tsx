@@ -39,7 +39,7 @@ const VehicleDetails: React.FC<{ session?: UserSession; syncData?: (key: string,
   });
 
   const loadData = () => {
-    const tenant = session?.username || 'rafael';
+    const tenant = session?.username || '';
     const savedVehicles = JSON.parse(localStorage.getItem(`kaenpro_${tenant}_vehicles`) || '[]');
     const savedClients = JSON.parse(localStorage.getItem(`kaenpro_${tenant}_clients`) || '[]');
     const savedOrders = JSON.parse(localStorage.getItem(`kaenpro_${tenant}_orders`) || '[]');
@@ -113,7 +113,7 @@ const VehicleDetails: React.FC<{ session?: UserSession; syncData?: (key: string,
     setHistory(updatedHistory);
     
     // Update Global State
-    const tenant = session?.username || 'rafael';
+    const tenant = session?.username || '';
     const savedOrders = JSON.parse(localStorage.getItem(`kaenpro_${tenant}_orders`) || '[]');
     const nextOrders = [...savedOrders, newOs];
     

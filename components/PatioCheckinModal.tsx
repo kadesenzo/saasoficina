@@ -35,7 +35,7 @@ export const PatioCheckinModal: React.FC<PatioCheckinModalProps> = ({
   syncData,
   onSuccess
 }) => {
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
 
   // Fallback storage loader if not directly passed in props
   const clients: Client[] = useMemo<Client[]>(() => {

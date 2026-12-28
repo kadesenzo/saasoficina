@@ -60,7 +60,7 @@ interface AppUser {
   id: string;
   name: string;
   username: string;
-  role: 'Dono' | 'Funcionário' | 'Recepção';
+  role: 'Dono' | 'Gerente' | 'Atendente' | 'Financeiro' | 'Funcionário' | 'Recepção' | 'Mecânico' | 'Estoque';
   status: 'ATIVO' | 'BLOQUEADO';
   lastLogin: string;
   deviceRegistered: string;
@@ -165,7 +165,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
   const [newUser, setNewUser] = useState({
     name: '',
     username: '',
-    role: 'Funcionário' as 'Dono' | 'Funcionário' | 'Recepção',
+    role: 'Funcionário' as AppUser['role'],
     password: '',
     deviceRegistered: 'Smartphone (Android)'
   });
@@ -749,7 +749,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
                   </div>
                </div>
                <p className="text-zinc-500 font-black uppercase tracking-[0.3em] text-[10px] italic text-left max-w-4xl">
-                 Portal integrado de governança da oficina Kaen Pro: controle de colaboradores, auditoria de operações em tempo real, telemetria de conexão entre dispositivos, relatórios fiscais e controle de segurança de banco de dados.
+                 Portal integrado de governança da oficina: controle de colaboradores, auditoria de operações em tempo real, dispositivos conectados e controle de segurança.
                </p>
             </div>
             
@@ -1152,7 +1152,10 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
                       className="w-full bg-zinc-950 border border-white/5 rounded-2xl py-4 px-4 text-white outline-none text-xs font-bold"
                     >
                       <option value="Funcionário">Mecânico / Oficina</option>
-                      <option value="Recepção">Recepção / Cadastro</option>
+                      <option value="Atendente">Atendente / Recepção</option>
+                      <option value="Financeiro">Financeiro</option>
+                      <option value="Estoque">Estoque</option>
+                      <option value="Gerente">Gerente</option>
                       <option value="Dono">Administrador / Dono</option>
                     </select>
                   </div>

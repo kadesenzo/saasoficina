@@ -33,7 +33,7 @@ export const ChecklistsView: React.FC<ChecklistsViewProps> = ({ session, syncDat
     finalPhotosDone: true
   });
 
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
 
   const loadData = () => {
     setOrders(readWorkshopData<ServiceOrder[]>(tenant, 'orders', []));

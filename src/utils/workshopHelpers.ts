@@ -21,26 +21,33 @@ export function isMechanicRole(role?: string): boolean {
 }
 
 export function isReceptionRole(role?: string): boolean {
-  return role === 'Recepção';
+  return role === 'Recepção' || role === 'Atendente';
 }
 
 export function isStockRole(role?: string): boolean {
   return role === 'Estoque';
 }
 
+export function isFinanceRole(role?: string): boolean {
+  return role === 'Financeiro';
+}
+
 export function getRoleLabel(role?: string): string {
   switch (role) {
     case 'Dono':
-      return 'Diretoria Master';
+      return 'Proprietário';
     case 'Gerente':
-      return 'Gerência Operacional';
+      return 'Gerente';
+    case 'Atendente':
     case 'Recepção':
-      return 'Recepção & Pátio';
+      return 'Atendente / Recepção';
+    case 'Financeiro':
+      return 'Financeiro';
     case 'Mecânico':
     case 'Funcionário':
-      return 'Mecânico Especialista';
+      return 'Mecânico';
     case 'Estoque':
-      return 'Gestão de Estoque';
+      return 'Estoque';
     default:
       return role || 'Operador';
   }

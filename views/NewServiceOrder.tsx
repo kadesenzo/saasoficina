@@ -15,11 +15,14 @@ import {
   readWorkshopData, writeWorkshopData, loadOrInitBoxes,
   createOSTimelineEvent, appendAuditLog
 } from '../src/utils/workshopHelpers';
+import { useAuth } from '../src/contexts/AuthContext';
 
 const NewServiceOrder: React.FC<{ session?: UserSession; syncData?: (key: string, data: any) => Promise<void> }> = ({ session, syncData }) => {
   const navigate = useNavigate();
   const previewRef = React.useRef<HTMLDivElement>(null);
-  const tenant = session?.username || 'rafael';
+  const { organization, settings } = useAuth();
+  const brandName = settings?.tradeName || settings?.displayName || organization?.displayName || 'Oficina';
+  const tenant = organization?.id || session?.username || '';
   const activeUser = session?.activeUser || session?.username || 'Recepção';
 
   const [step, setStep] = useState<'CLIENTE' | 'VEICULO' | 'ITENS' | 'FINAL'>('CLIENTE');
@@ -143,7 +146,7 @@ const NewServiceOrder: React.FC<{ session?: UserSession; syncData?: (key: string
         mechanicResponsible: selectedMechanics[0] || undefined,
         assignedMechanics: selectedMechanics,
         mechanicStatus: targetStatus === OSStatus.EM_SERVICO ? 'NAO_INICIADO' : undefined,
-        problem: problem.trim() || 'Manutenção técnica e revisão MM Car Auto Center',
+        problem: problem.trim() || `Manutenção técnica e revisão ${brandName}`,
         diagnosticNotes: problem.trim() || undefined,
         items,
         laborValue: parseFloat(labor) || 0,
@@ -289,7 +292,7 @@ const NewServiceOrder: React.FC<{ session?: UserSession; syncData?: (key: string
           <ChevronLeft size={20} />
         </button>
         <div className="text-center">
-          <span className="text-[9px] font-black uppercase tracking-[0.25em] text-[#FF2D55] block">MM Car Auto Center</span>
+          <span className="text-[9px] font-black uppercase tracking-[0.25em] text-[#FF2D55] block">{brandName}</span>
           <h2 className="text-xs font-black uppercase tracking-widest">Abertura de Ordem de Serviço / Orçamento</h2>
         </div>
         <div className="w-10" />

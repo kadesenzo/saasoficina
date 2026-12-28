@@ -15,16 +15,16 @@ export const Reports: React.FC<ReportsProps> = ({ session }) => {
   const [transactions, setTransactions] = useState<FinancialTransaction[]>([]);
   const [period, setPeriod] = useState<'TODAY' | 'MONTH' | 'YEAR'>('MONTH');
 
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
 
   useEffect(() => {
     const loadData = () => {
-      const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`) || localStorage.getItem('kaenpro_rafael_orders');
+      const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`);
       if (savedOrders) {
         try { setOrders(JSON.parse(savedOrders)); } catch (e) {}
       }
 
-      const savedTrans = localStorage.getItem(`kaenpro_${tenant}_transactions`) || localStorage.getItem('kaenpro_rafael_transactions');
+      const savedTrans = localStorage.getItem(`kaenpro_${tenant}_transactions`);
       if (savedTrans) {
         try { setTransactions(JSON.parse(savedTrans)); } catch (e) {}
       }

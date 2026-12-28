@@ -8,6 +8,7 @@ import {
   readWorkshopData, writeWorkshopData, createOSTimelineEvent,
   appendAuditLog, pushSystemNotification
 } from '../src/utils/workshopHelpers';
+import { useAuth } from '../src/contexts/AuthContext';
 
 interface BudgetsProps {
   session?: UserSession;
@@ -30,7 +31,9 @@ export const Budgets: React.FC<BudgetsProps> = ({ session, syncData }) => {
   const [editSummary, setEditSummary] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const tenant = session?.username || 'rafael';
+  const { organization, settings } = useAuth();
+  const brandName = settings?.tradeName || settings?.displayName || organization?.displayName || 'Oficina';
+  const tenant = organization?.id || session?.username || '';
   const activeUser = session?.activeUser || session?.username || 'Atendimento';
 
   const loadData = () => {
@@ -229,7 +232,7 @@ export const Budgets: React.FC<BudgetsProps> = ({ session, syncData }) => {
     const servicosList = (os.items || []).filter(i => i.type === 'SERVICE');
 
     let text = `Olá, *${os.clientName}*!\n\n`;
-    text += `A *MM Car Auto Center* concluiu a avaliação técnica do seu *${os.vehicleModel}* (Placa: *${os.vehiclePlate}* — OS #${os.osNumber}).\n\n`;
+    text += `A *${brandName}* concluiu a avaliação técnica do seu *${os.vehicleModel}* (Placa: *${os.vehiclePlate}* — OS #${os.osNumber}).\n\n`;
     text += `*Diagnóstico Técnico:*\n${os.problem || 'Revisão preventiva e diagnóstico geral'}\n\n`;
 
     if (pecasList.length > 0) {
@@ -258,7 +261,7 @@ export const Budgets: React.FC<BudgetsProps> = ({ session, syncData }) => {
     text += `*VALOR TOTAL DO ORÇAMENTO: R$ ${(os.totalValue || 0).toFixed(2)}*\n`;
     text += `*Garantia:* 90 dias em peças e mão de obra.\n\n`;
     text += `Para autorizar a execução, responda esta mensagem com *AUTORIZADO*.\n\n`;
-    text += `_MM Car Auto Center • Gestão Automotiva de Alto Padrão_`;
+    text += `_${brandName}_`;
 
     const cleanPhone = phone.length >= 10 ? (phone.startsWith('55') ? phone : `55${phone}`) : '';
     const url = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -283,7 +286,7 @@ export const Budgets: React.FC<BudgetsProps> = ({ session, syncData }) => {
   };
 
   const copyApprovalText = (os: ServiceOrder) => {
-    const text = `Orçamento MM Car Auto Center — ${os.vehicleModel} (${os.vehiclePlate}) | OS #${os.osNumber} | Total: R$ ${(os.totalValue || 0).toFixed(2)}.`;
+    const text = `Orçamento ${brandName} — ${os.vehicleModel} (${os.vehiclePlate}) | OS #${os.osNumber} | Total: R$ ${(os.totalValue || 0).toFixed(2)}.`;
     navigator.clipboard.writeText(text);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
@@ -515,7 +518,7 @@ export const Budgets: React.FC<BudgetsProps> = ({ session, syncData }) => {
               <span className="text-[10px] font-black uppercase tracking-[0.25em] text-[#FF2D55] bg-[#FF2D55]/10 px-3 py-1 rounded-full">
                 Portal de Aprovação Digital
               </span>
-              <h2 className="text-2xl font-black uppercase tracking-tight text-white">MM Car Auto Center</h2>
+              <h2 className="text-2xl font-black uppercase tracking-tight text-white">{brandName}</h2>
               <p className="text-xs text-zinc-400">
                 Orçamento técnico preparado para <strong className="text-white">{selectedBudget.clientName}</strong>
               </p>

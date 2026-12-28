@@ -17,11 +17,11 @@ export const Gallery: React.FC<GalleryProps> = ({ session, syncData }) => {
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'BEFORE' | 'AFTER'>('ALL');
   const [selectedOs, setSelectedOs] = useState<ServiceOrder | null>(null);
 
-  const tenant = session?.username || 'rafael';
+  const tenant = session?.username || '';
 
   useEffect(() => {
     const loadData = () => {
-      const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`) || localStorage.getItem('kaenpro_rafael_orders');
+      const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`);
       if (savedOrders) {
         try { setOrders(JSON.parse(savedOrders)); } catch (e) {}
       }

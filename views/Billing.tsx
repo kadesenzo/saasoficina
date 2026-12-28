@@ -115,7 +115,7 @@ const Billing: React.FC<{ session?: UserSession; syncData?: (key: string, data: 
     if (session && syncData) {
       await syncData('orders', updatedOrders);
     } else {
-      localStorage.setItem(`kaenpro_${session?.username || 'rafael'}_orders`, JSON.stringify(updatedOrders));
+      localStorage.setItem(`kaenpro_${session?.username || ''}_orders`, JSON.stringify(updatedOrders));
     }
     
     window.open(`https://wa.me/55${phone}?text=${encodeURIComponent(message)}`, '_blank');

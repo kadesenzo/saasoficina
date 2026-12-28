@@ -14,14 +14,19 @@ import {
   type AuthenticatedRequest
 } from "./src/server/auth";
 import {
+  allocateNextDocumentNumber,
   authenticateOrgUser,
   authenticatePlatformAdmin,
+  createBillingPayment,
   createOrganization,
   createOrgUser,
   deleteOrgUser,
+  ensureDefaultOpenAccessOrg,
+  ensureDefaultPlatformAdmin,
   findPublicOrgBrandingBySlug,
   getActiveOrganizationIds,
   getAllOrgData,
+  getOrgBillingSummary,
   getOrgCollection,
   getOrganizationById,
   getOrganizationSettings,
@@ -36,6 +41,7 @@ import {
   isOrgSuspended,
   isTokenRevoked,
   listAuditLogs,
+  listOrgPayments,
   listOrgUsers,
   listPlans,
   listPublicOrganizationsSummary,
@@ -49,13 +55,25 @@ import {
   sanitizeUser,
   setOrgCollection,
   setupFirstPlatformAdmin,
+  updateBillingPaymentStatus,
+  updateImplementationFee,
   updateOnboarding,
   updateOrganization,
   updateOrganizationSettings,
   updateOrgUser,
   updateSubscription
 } from "./src/server/saasStore";
-import type { ModuleKey, OrgRole, OrgStatus, PlanCode, SubscriptionStatus } from "./src/server/types";
+import type {
+  BillingPaymentStatus,
+  ImplementationFeeStatus,
+  ModuleKey,
+  OnboardingStatus,
+  OrgRole,
+  OrgStatus,
+  PaymentKind,
+  PlanCode,
+  SubscriptionStatus
+} from "./src/server/types";
 
 const webpush: typeof webpushNs = ((webpushNs as any).default || webpushNs) as typeof webpushNs;
 
@@ -358,15 +376,122 @@ function broadcastPresenceForOrg(organizationId: string) {
 // ============================================================
 // AUTHENTICATION ROUTES (/api/auth/*)
 // ============================================================
+const PASSWORDLESS_MODE = process.env.DISABLE_PASSWORDLESS_MODE !== "true";
+
 app.get("/api/auth/status", (req, res) => {
   const slugParam = typeof req.query.slug === "string" ? req.query.slug.trim() : "";
   const orgBranding = slugParam ? findPublicOrgBrandingBySlug(slugParam) : null;
   res.json({
     platformAdminConfigured: hasPlatformAdminSetup(),
     platformAdminInDb: hasPlatformAdminAccountInDb(),
+    passwordlessMode: PASSWORDLESS_MODE,
     publicOrganizations: listPublicOrganizationsSummary(),
     organization: orgBranding
   });
+});
+
+app.post("/api/auth/enter-direct", (req, res) => {
+  if (!PASSWORDLESS_MODE) {
+    return res.status(403).json({
+      error: "O acesso direto sem senha está desativado. Utilize usuário e senha."
+    });
+  }
+  try {
+    const requestedSlug = typeof req.body?.orgSlug === "string" ? req.body.orgSlug.trim() : undefined;
+    const { organization, settings, user } = ensureDefaultOpenAccessOrg(requestedSlug);
+    const { token, payload } = issueSessionToken({
+      scope: "organization",
+      userId: user.id,
+      username: user.username,
+      displayName: user.name,
+      role: user.role,
+      organizationId: organization.id,
+      orgSlug: organization.slug,
+      mustResetPassword: false
+    });
+    setSessionCookie(req, res, token, "organization");
+
+    recordAuditLog({
+      scope: "organization",
+      organizationId: organization.id,
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "DIRECT_ACCESS_SESSION",
+      target: user.username,
+      details: "Sessão de oficina iniciada em modo temporário sem senha."
+    });
+
+    return res.json({
+      success: true,
+      passwordlessMode: true,
+      token,
+      session: {
+        scope: payload.scope,
+        userId: user.id,
+        username: user.username,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        mustResetPassword: false,
+        organizationId: organization.id,
+        orgSlug: organization.slug
+      },
+      organization,
+      settings
+    });
+  } catch (err: any) {
+    return res.status(400).json({ error: err?.message || "Erro ao iniciar acesso direto da oficina." });
+  }
+});
+
+app.post("/api/auth/enter-platform-direct", (req, res) => {
+  if (!PASSWORDLESS_MODE) {
+    return res.status(403).json({
+      error: "O acesso direto administrativo sem senha está desativado."
+    });
+  }
+  try {
+    const admin = ensureDefaultPlatformAdmin();
+    const { token, payload } = issueSessionToken({
+      scope: "platform",
+      userId: admin.id,
+      username: admin.email,
+      displayName: admin.name,
+      role: "PLATFORM_ADMIN",
+      organizationId: null,
+      orgSlug: null,
+      mustResetPassword: false
+    });
+    setSessionCookie(req, res, token, "platform");
+
+    recordAuditLog({
+      scope: "platform",
+      organizationId: null,
+      actorId: admin.id,
+      actorName: admin.email,
+      actorRole: "PLATFORM_ADMIN",
+      action: "PLATFORM_DIRECT_SESSION",
+      target: admin.email,
+      details: "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    });
+
+    return res.json({
+      success: true,
+      passwordlessMode: true,
+      token,
+      session: {
+        scope: payload.scope,
+        userId: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: payload.role,
+        mustResetPassword: false
+      }
+    });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || "Erro ao iniciar sessão administrativa." });
+  }
 });
 
 app.post("/api/auth/setup-platform-admin", (req, res) => {
@@ -387,7 +512,7 @@ app.post("/api/auth/setup-platform-admin", (req, res) => {
       orgSlug: null,
       mustResetPassword: false
     });
-    setSessionCookie(req, res, token);
+    setSessionCookie(req, res, token, "platform");
     res.status(201).json({
       success: true,
       token,
@@ -428,7 +553,7 @@ app.post("/api/auth/login", (req, res) => {
         orgSlug: null,
         mustResetPassword: false
       });
-      setSessionCookie(req, res, token);
+      setSessionCookie(req, res, token, "platform");
       recordAuditLog({
         scope: "platform",
         organizationId: null,
@@ -483,7 +608,7 @@ app.post("/api/auth/login", (req, res) => {
       orgSlug: organization.slug,
       mustResetPassword: user.mustResetPassword
     });
-    setSessionCookie(req, res, token);
+    setSessionCookie(req, res, token, "organization");
 
     recordAuditLog({
       scope: "organization",
@@ -567,12 +692,21 @@ app.get("/api/auth/me", authMw.requireAuth, (req: AuthenticatedRequest, res) => 
   });
 });
 
-app.post("/api/auth/logout", authMw.requireAuth, (req: AuthenticatedRequest, res) => {
-  if (req.auth?.jti && req.auth?.exp) {
-    revokeTokenJti(req.auth.jti, req.auth.exp);
+app.post("/api/auth/logout", (req: AuthenticatedRequest, res) => {
+  const scope = req.body?.scope === "platform" ? "platform" : req.body?.scope === "organization" ? "organization" : undefined;
+  // Best-effort revoke the targeted token if provided via cookie or bearer
+  if (scope) {
+    const fn = scope === "platform" ? authMw.requirePlatformAdmin : authMw.requireOrgContext;
+    fn(req, {
+      status: () => ({ json: () => {} })
+    } as any, () => {
+      if (req.auth?.jti && req.auth?.exp) {
+        revokeTokenJti(req.auth.jti, req.auth.exp);
+      }
+    });
   }
-  clearSessionCookie(req, res);
-  res.json({ success: true });
+  clearSessionCookie(req, res, scope);
+  res.json({ success: true, scope: scope || "all" });
 });
 
 app.post("/api/auth/change-password", authMw.requireOrgContext, (req: AuthenticatedRequest, res) => {
@@ -604,7 +738,7 @@ app.post("/api/auth/change-password", authMw.requireOrgContext, (req: Authentica
       orgSlug: ctx.orgSlug,
       mustResetPassword: false
     });
-    setSessionCookie(req, res, token);
+    setSessionCookie(req, res, token, "organization");
 
     recordAuditLog({
       scope: "organization",
@@ -677,6 +811,36 @@ app.put("/api/org/settings", authMw.requireOrgAdmin, (req: AuthenticatedRequest,
     res.json({ success: true, settings: updated });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao salvar configurações." });
+  }
+});
+
+// Strictly org-scoped billing summary (only Dono, Gerente, or Financeiro)
+app.get("/api/org/billing", authMw.requireOrgFinanceOrAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    res.json(getOrgBillingSummary(req.auth!.organizationId!));
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao consultar assinatura da oficina." });
+  }
+});
+
+// Independent document sequence numbering per organization
+app.post("/api/org/documents/next-number", authMw.requireOrgContext, (req: AuthenticatedRequest, res) => {
+  try {
+    const docType = String(req.body?.docType || "os");
+    if (!["os", "budget", "receipt", "checklist"].includes(docType)) {
+      return res.status(400).json({ error: "Tipo de documento inválido." });
+    }
+    const allocated = allocateNextDocumentNumber(
+      req.auth!.organizationId!,
+      docType as "os" | "budget" | "receipt" | "checklist"
+    );
+    const updatedSettings = getOrganizationSettings(req.auth!.organizationId!);
+    if (updatedSettings) {
+      broadcastToOrg(req.auth!.organizationId!, { key: "__org_settings__", value: updatedSettings });
+    }
+    res.json({ success: true, ...allocated });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao gerar numeração do documento." });
   }
 });
 
@@ -878,29 +1042,53 @@ app.post("/api/platform/organizations", authMw.requirePlatformAdmin, (req: Authe
     const body = req.body || {};
     const result = createOrganization(
       {
-        displayName: String(body.displayName || ""),
+        displayName: String(body.displayName || body.tradeName || ""),
+        tradeName: body.tradeName ? String(body.tradeName) : undefined,
         slug: body.slug ? String(body.slug) : undefined,
         legalName: body.legalName ? String(body.legalName) : undefined,
         cnpj: body.cnpj ? String(body.cnpj) : undefined,
         ie: body.ie ? String(body.ie) : undefined,
         im: body.im ? String(body.im) : undefined,
+        zipCode: body.zipCode ? String(body.zipCode) : undefined,
+        street: body.street ? String(body.street) : undefined,
+        streetNumber: body.streetNumber ? String(body.streetNumber) : undefined,
+        complement: body.complement ? String(body.complement) : undefined,
+        neighborhood: body.neighborhood ? String(body.neighborhood) : undefined,
+        city: body.city ? String(body.city) : undefined,
+        state: body.state ? String(body.state) : undefined,
         address: body.address ? String(body.address) : undefined,
         cityState: body.cityState ? String(body.cityState) : undefined,
         phone: body.phone ? String(body.phone) : undefined,
+        whatsapp: body.whatsapp ? String(body.whatsapp) : undefined,
         email: body.email ? String(body.email) : undefined,
+        website: body.website ? String(body.website) : undefined,
+        businessHours: body.businessHours ? String(body.businessHours) : undefined,
         responsibleName: body.responsibleName ? String(body.responsibleName) : undefined,
+        documentContact: body.documentContact ? String(body.documentContact) : undefined,
         logoUrl: body.logoUrl ? String(body.logoUrl) : undefined,
+        coverImageUrl: body.coverImageUrl ? String(body.coverImageUrl) : undefined,
         primaryColor: body.primaryColor ? String(body.primaryColor) : undefined,
         secondaryColor: body.secondaryColor ? String(body.secondaryColor) : undefined,
         osPrefix: body.osPrefix ? String(body.osPrefix) : undefined,
+        budgetPrefix: body.budgetPrefix ? String(body.budgetPrefix) : undefined,
+        receiptPrefix: body.receiptPrefix ? String(body.receiptPrefix) : undefined,
+        checklistPrefix: body.checklistPrefix ? String(body.checklistPrefix) : undefined,
+        documentHeader: body.documentHeader ? String(body.documentHeader) : undefined,
+        documentFooter: body.documentFooter ? String(body.documentFooter) : undefined,
+        defaultServices: Array.isArray(body.defaultServices) ? body.defaultServices : undefined,
+        initialEmployees: Array.isArray(body.initialEmployees) ? body.initialEmployees : undefined,
         planCode: (body.planCode || "founders") as PlanCode,
         isFounder: Boolean(body.isFounder),
         status: body.status as OrgStatus | undefined,
+        onboardingStatus: body.onboardingStatus as OnboardingStatus | undefined,
+        saveAsDraft: Boolean(body.saveAsDraft),
+        implementationFeeAmount: typeof body.implementationFeeAmount === "number" ? body.implementationFeeAmount : undefined,
+        implementationFeeStatus: body.implementationFeeStatus as ImplementationFeeStatus | undefined,
         enabledModules: Array.isArray(body.enabledModules) ? (body.enabledModules as ModuleKey[]) : undefined,
-        ownerName: String(body.ownerName || ""),
-        ownerUsername: String(body.ownerUsername || ""),
-        ownerEmail: String(body.ownerEmail || body.email || ""),
-        ownerPassword: String(body.ownerPassword || "")
+        ownerName: body.ownerName ? String(body.ownerName) : undefined,
+        ownerUsername: body.ownerUsername ? String(body.ownerUsername) : undefined,
+        ownerEmail: body.ownerEmail ? String(body.ownerEmail) : body.email ? String(body.email) : undefined,
+        ownerPassword: body.ownerPassword ? String(body.ownerPassword) : undefined
       },
       { id: req.auth!.userId, name: req.auth!.username }
     );
@@ -923,6 +1111,27 @@ app.patch("/api/platform/organizations/:id", authMw.requirePlatformAdmin, (req: 
   }
 });
 
+app.put("/api/platform/organizations/:id/settings", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    const orgId = String(req.params.id);
+    const updated = updateOrganizationSettings(orgId, req.body || {});
+    recordAuditLog({
+      scope: "platform",
+      organizationId: orgId,
+      actorId: req.auth!.userId,
+      actorName: req.auth!.username,
+      actorRole: "PLATFORM_ADMIN",
+      action: "ORG_BRANDING_UPDATED_BY_PLATFORM",
+      target: updated.displayName,
+      details: "Identidade visual e dados empresariais atualizados pelo painel AUREVON."
+    });
+    broadcastToOrg(orgId, { key: "__org_settings__", value: updated });
+    res.json({ success: true, settings: updated });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao atualizar identidade visual da oficina." });
+  }
+});
+
 app.patch("/api/platform/organizations/:id/subscription", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
   try {
     const body = req.body || {};
@@ -933,7 +1142,9 @@ app.patch("/api/platform/organizations/:id/subscription", authMw.requirePlatform
         status: body.status as SubscriptionStatus | undefined,
         monthlyAmount: typeof body.monthlyAmount === "number" ? body.monthlyAmount : undefined,
         notes: typeof body.notes === "string" ? body.notes : undefined,
-        isFounder: typeof body.isFounder === "boolean" ? body.isFounder : undefined
+        isFounder: typeof body.isFounder === "boolean" ? body.isFounder : undefined,
+        founderStartedAt: body.founderStartedAt === null || typeof body.founderStartedAt === "string" ? body.founderStartedAt : undefined,
+        founderEndsAt: body.founderEndsAt === null || typeof body.founderEndsAt === "string" ? body.founderEndsAt : undefined
       },
       { id: req.auth!.userId, name: req.auth!.username }
     );
@@ -943,10 +1154,80 @@ app.patch("/api/platform/organizations/:id/subscription", authMw.requirePlatform
   }
 });
 
+app.patch("/api/platform/organizations/:id/implementation-fee", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    const body = req.body || {};
+    const fee = updateImplementationFee(
+      String(req.params.id),
+      {
+        amount: typeof body.amount === "number" ? body.amount : undefined,
+        status: body.status as ImplementationFeeStatus | undefined,
+        paymentMethod: typeof body.paymentMethod === "string" ? body.paymentMethod : undefined,
+        paidAt: typeof body.paidAt === "string" || body.paidAt === null ? body.paidAt : undefined,
+        externalReference: typeof body.externalReference === "string" ? body.externalReference : undefined,
+        notes: typeof body.notes === "string" ? body.notes : undefined
+      },
+      { id: req.auth!.userId, name: req.auth!.username }
+    );
+    res.json({ success: true, implementationFee: fee });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao atualizar taxa de implementação." });
+  }
+});
+
+app.get("/api/platform/organizations/:id/payments", authMw.requirePlatformAdmin, (req, res) => {
+  res.json(listOrgPayments(String(req.params.id)));
+});
+
+app.post("/api/platform/organizations/:id/payments", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    const body = req.body || {};
+    const payment = createBillingPayment(
+      String(req.params.id),
+      {
+        kind: (body.kind || "SUBSCRIPTION") as PaymentKind,
+        description: String(body.description || ""),
+        amount: Number(body.amount || 0),
+        status: body.status as BillingPaymentStatus | undefined,
+        paymentMethod: body.paymentMethod ? String(body.paymentMethod) : "PIX",
+        dueDate: body.dueDate ? String(body.dueDate) : null,
+        paidAt: body.paidAt ? String(body.paidAt) : null,
+        externalId: body.externalId ? String(body.externalId) : undefined,
+        notes: body.notes ? String(body.notes) : ""
+      },
+      { id: req.auth!.userId, name: req.auth!.username }
+    );
+    res.status(201).json({ success: true, payment });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao registrar pagamento." });
+  }
+});
+
+app.patch("/api/platform/organizations/:id/payments/:paymentId", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    const body = req.body || {};
+    const payment = updateBillingPaymentStatus(
+      String(req.params.id),
+      String(req.params.paymentId),
+      body.status as BillingPaymentStatus,
+      { id: req.auth!.userId, name: req.auth!.username },
+      typeof body.notes === "string" ? body.notes : undefined
+    );
+    res.json({ success: true, payment });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao atualizar status do pagamento." });
+  }
+});
+
 app.patch("/api/platform/organizations/:id/onboarding", authMw.requirePlatformAdmin, (req, res) => {
   try {
     const body = req.body || {};
-    const ob = updateOnboarding(String(req.params.id), body.steps || {}, body.notes);
+    const ob = updateOnboarding(
+      String(req.params.id),
+      body.steps || {},
+      body.notes,
+      body.status as OnboardingStatus | undefined
+    );
     res.json({ success: true, onboarding: ob });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao atualizar checklist." });
@@ -970,6 +1251,34 @@ app.post("/api/platform/organizations/:id/reset-owner-password", authMw.requireP
 
 app.get("/api/platform/organizations/:id/users", authMw.requirePlatformAdmin, (req, res) => {
   res.json(listOrgUsers(String(req.params.id)));
+});
+
+app.post("/api/platform/organizations/:id/users", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    const orgId = String(req.params.id);
+    const { username, name, email, phone, role, password } = req.body || {};
+    const user = createOrgUser(orgId, {
+      username: String(username || ""),
+      name: String(name || ""),
+      email: email ? String(email) : "",
+      phone: phone ? String(phone) : "",
+      role: (role || "Mecânico") as OrgRole,
+      password: String(password || "")
+    });
+    recordAuditLog({
+      scope: "platform",
+      organizationId: orgId,
+      actorId: req.auth!.userId,
+      actorName: req.auth!.username,
+      actorRole: "PLATFORM_ADMIN",
+      action: "USER_CREATED_BY_PLATFORM",
+      target: user.username,
+      details: `Perfil: ${user.role}`
+    });
+    res.status(201).json({ success: true, user });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao cadastrar usuário na oficina." });
+  }
 });
 
 app.post("/api/platform/organizations/:id/import-legacy-kaen", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
