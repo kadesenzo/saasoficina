@@ -24,7 +24,10 @@ import {
   Users,
   X,
   CreditCard,
-  FileText
+  FileText,
+  Pencil,
+  Save,
+  Sliders
 } from 'lucide-react';
 import { platformApiFetch } from '../src/lib/api';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -43,6 +46,17 @@ interface Plan {
   limitOrganizations: number | null;
   includedModules: string[];
   isFoundersProgram: boolean;
+}
+
+interface CommercialConfig {
+  implementationFeeMin: number;
+  implementationFeeMax: number;
+  defaultImplementationFee: number;
+  foundersLimit: number;
+  foundersFreeMonths: number;
+  gatewayStatus: 'AWAITING_CAKTO_CONFIG' | 'ACTIVE';
+  gatewayNote: string;
+  updatedAt: string;
 }
 
 type OrgSummaryRow = DrawerOrgRow;
@@ -132,6 +146,19 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
   });
   const [orgs, setOrgs] = useState<OrgSummaryRow[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [commercialConfig, setCommercialConfig] = useState<CommercialConfig>({
+    implementationFeeMin: 250,
+    implementationFeeMax: 400,
+    defaultImplementationFee: 300,
+    foundersLimit: 3,
+    foundersFreeMonths: 12,
+    gatewayStatus: 'AWAITING_CAKTO_CONFIG',
+    gatewayNote: '',
+    updatedAt: ''
+  });
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
+  const [savingPlan, setSavingPlan] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -156,12 +183,13 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
     setLoadingData(true);
     try {
       const [overview, logs] = await Promise.all([
-        platformApiFetch<{ kpis: typeof kpis; organizations: OrgSummaryRow[]; plans: Plan[] }>('/api/platform/overview'),
+        platformApiFetch<{ kpis: typeof kpis; organizations: OrgSummaryRow[]; plans: Plan[]; commercialConfig?: CommercialConfig }>('/api/platform/overview'),
         platformApiFetch<AuditLogEntry[]>('/api/platform/audit-logs')
       ]);
       setKpis(overview.kpis);
       setOrgs(overview.organizations);
       setPlans(overview.plans);
+      if (overview.commercialConfig) setCommercialConfig(overview.commercialConfig);
       setAuditLogs(logs);
     } catch (err: any) {
       setFeedback({ type: 'err', text: err?.message || 'Erro ao carregar dados do console.' });
@@ -228,6 +256,57 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
   };
 
 
+
+  const handleSaveCommercialConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingConfig(true);
+    try {
+      const res = await platformApiFetch<{ commercialConfig: CommercialConfig }>('/api/platform/commercial-config', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          implementationFeeMin: Number(commercialConfig.implementationFeeMin),
+          implementationFeeMax: Number(commercialConfig.implementationFeeMax),
+          defaultImplementationFee: Number(commercialConfig.defaultImplementationFee),
+          foundersLimit: Number(commercialConfig.foundersLimit),
+          foundersFreeMonths: Number(commercialConfig.foundersFreeMonths),
+          gatewayNote: commercialConfig.gatewayNote
+        })
+      });
+      if (res?.commercialConfig) setCommercialConfig(res.commercialConfig);
+      await loadConsoleData();
+      flash('ok', 'Parâmetros comerciais atualizados com sucesso.');
+    } catch (err: any) {
+      flash('err', err?.message || 'Erro ao salvar parâmetros comerciais.');
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPlan) return;
+    setSavingPlan(true);
+    try {
+      await platformApiFetch(`/api/platform/plans/${editingPlan.code}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: editingPlan.name,
+          description: editingPlan.description,
+          monthlyPrice: Number(editingPlan.monthlyPrice),
+          regularMonthlyPrice: Number(editingPlan.regularMonthlyPrice),
+          maxUsers: Number(editingPlan.maxUsers),
+          freeMonths: Number(editingPlan.freeMonths)
+        })
+      });
+      setEditingPlan(null);
+      await loadConsoleData();
+      flash('ok', `Plano ${editingPlan.name} atualizado.`);
+    } catch (err: any) {
+      flash('err', err?.message || 'Erro ao atualizar plano.');
+    } finally {
+      setSavingPlan(false);
+    }
+  };
 
   const handleRunIsolationTest = async () => {
     setRunningIso(true);
@@ -873,10 +952,101 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
                     {plan.limitOrganizations && (
                       <p className="text-amber-300">Limite: {plan.limitOrganizations} oficinas</p>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setEditingPlan({ ...plan })}
+                      className="mt-2 w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Pencil size={12} /> Editar Preço / Condições
+                    </button>
                   </div>
                 </div>
               ))}
             </div>
+
+            {/* Global Commercial Parameters Editor */}
+            <form
+              onSubmit={handleSaveCommercialConfig}
+              className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Sliders size={16} className="text-indigo-400" />
+                  <div>
+                    <h2 className="text-sm font-bold text-white">Parâmetros Comerciais Globais</h2>
+                    <p className="text-[11px] text-slate-400">
+                      Altere faixa de taxa de implementação e regras do Programa Fundadores sem editar código.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingConfig}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer shrink-0"
+                >
+                  {savingConfig ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+                  Salvar Parâmetros
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Impl. Mínima (R$)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={commercialConfig.implementationFeeMin}
+                    onChange={(e) => setCommercialConfig((c) => ({ ...c, implementationFeeMin: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Impl. Máxima (R$)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={commercialConfig.implementationFeeMax}
+                    onChange={(e) => setCommercialConfig((c) => ({ ...c, implementationFeeMax: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Impl. Padrão (R$)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={commercialConfig.defaultImplementationFee}
+                    onChange={(e) => setCommercialConfig((c) => ({ ...c, defaultImplementationFee: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Vagas Founders</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={commercialConfig.foundersLimit}
+                    onChange={(e) => setCommercialConfig((c) => ({ ...c, foundersLimit: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Meses Grátis</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={36}
+                    value={commercialConfig.foundersFreeMonths}
+                    onChange={(e) => setCommercialConfig((c) => ({ ...c, foundersFreeMonths: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+              </div>
+            </form>
 
             <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
               <div className="p-4 border-b border-slate-800 flex items-center justify-between">
@@ -1096,6 +1266,111 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
           }}
           onFeedback={flash}
         />
+      )}
+      {editingPlan && (
+        <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSavePlan}
+            className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">
+                Editar Plano: <span className="text-indigo-400 uppercase">{editingPlan.code}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingPlan(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Nome do Plano</label>
+                <input
+                  type="text"
+                  required
+                  value={editingPlan.name}
+                  onChange={(e) => setEditingPlan({ ...editingPlan, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Descrição</label>
+                <textarea
+                  rows={2}
+                  value={editingPlan.description}
+                  onChange={(e) => setEditingPlan({ ...editingPlan, description: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Mensalidade (R$)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={editingPlan.monthlyPrice}
+                    onChange={(e) => setEditingPlan({ ...editingPlan, monthlyPrice: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Preço Regular (R$)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={editingPlan.regularMonthlyPrice}
+                    onChange={(e) => setEditingPlan({ ...editingPlan, regularMonthlyPrice: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Máx. Usuários</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={editingPlan.maxUsers}
+                    onChange={(e) => setEditingPlan({ ...editingPlan, maxUsers: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Meses Gratuitos</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={36}
+                    value={editingPlan.freeMonths}
+                    onChange={(e) => setEditingPlan({ ...editingPlan, freeMonths: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingPlan(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingPlan}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+              >
+                {savingPlan ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+                Salvar Plano
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </PlatformLayout>
   );

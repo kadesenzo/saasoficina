@@ -48,7 +48,7 @@ const Sidebar: React.FC<SidebarProps> = ({ role, isOpen, onClose, onNavigate }) 
     {
       category: 'OPERAÇÃO & PÁTIO',
       items: [
-        { name: 'Painel Diretoria', icon: LayoutDashboard, path: '/app/dashboard', sectors: ['ADMIN', 'RECEPTION', 'STOCK', 'FINANCE'], moduleKey: 'dashboard' },
+        { name: 'Visão Geral da Oficina', icon: LayoutDashboard, path: '/app/dashboard', sectors: ['ADMIN', 'RECEPTION', 'STOCK', 'FINANCE'], moduleKey: 'dashboard' },
         { name: 'Pátio & Boxes', icon: Kanban, path: '/app/patio', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK'], moduleKey: 'patio' },
         { name: 'Ordens de Serviço', icon: Wrench, path: '/app/service-orders', sectors: ['ADMIN', 'RECEPTION', 'MECHANIC', 'STOCK', 'FINANCE'], moduleKey: 'orders' },
         { name: 'Nova OS / Entrada', icon: PlusSquare, path: '/app/service-orders/new', sectors: ['ADMIN', 'RECEPTION'], moduleKey: 'orders' },

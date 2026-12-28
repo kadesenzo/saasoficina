@@ -216,6 +216,9 @@ const Invoice: React.FC<InvoiceProps> = ({ os, tenant = '' }) => {
         {settings?.documentFooter && (
           <p className="text-[8px] mt-1 font-semibold tracking-wider">{settings.documentFooter}</p>
         )}
+        <p className="text-[7.5px] mt-1.5 font-bold uppercase tracking-[0.18em] text-zinc-700">
+          Documento interno da oficina — sem validade de Nota Fiscal Eletrônica (NF-e / NFS-e)
+        </p>
       </div>
     </div>
   );

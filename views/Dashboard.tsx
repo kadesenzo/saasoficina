@@ -13,9 +13,13 @@ import {
   readWorkshopData, calculateOSPartsCost, isOrderStalled,
   getVehicleStalledHours, isActiveWorkshopStatus
 } from '../src/utils/workshopHelpers';
+import { useAuth } from '../src/contexts/AuthContext';
 
 const Dashboard: React.FC<{ session?: UserSession }> = ({ session }) => {
   const navigate = useNavigate();
+  const { organization, settings } = useAuth();
+  const brandName = settings?.tradeName || settings?.displayName || organization?.displayName || 'Oficina';
+  const brandPrimary = settings?.primaryColor || '#4f46e5';
   const tenant = session?.username || '';
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -157,41 +161,45 @@ const Dashboard: React.FC<{ session?: UserSession }> = ({ session }) => {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 p-3 md:p-8 pb-32 w-full max-w-[1400px] mx-auto">
-      {/* HEADER DIRETORIA */}
+      {/* HEADER OPERACIONAL DA OFICINA */}
       <div className="w-full glass-card p-6 md:p-10 rounded-[2.5rem] border border-white/10 shadow-2xl">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
           <div className="flex items-center gap-4">
-            <div className="w-14 h-14 bg-[#FF2D55] rounded-2xl flex items-center justify-center text-white shadow-xl shadow-[#FF2D55]/30 shrink-0">
+            <div
+              className="w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-xl shrink-0"
+              style={{ backgroundColor: brandPrimary }}
+            >
               <Activity size={28} />
             </div>
             <div className="text-left">
               <h2 className="text-2xl md:text-4xl font-black italic uppercase tracking-tighter text-white leading-none">
-                PAINEL DIRETORIA <span className="text-[#FF2D55]">MM CAR</span>
+                {brandName}
               </h2>
               <p className="text-zinc-400 font-bold uppercase tracking-[0.2em] text-[10px] mt-1.5">
-                Visão Executiva • Faturamento, Pátio, Produtividade e Lucratividade
+                Visão Geral da Oficina • Faturamento, Pátio, Produtividade e Lucratividade
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap gap-2.5">
             <button
-              onClick={() => navigate('/orders/new')}
-              className="bg-[#FF2D55] hover:bg-[#ff1744] text-white px-5 py-3.5 rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-lg flex items-center gap-2 italic cursor-pointer whitespace-nowrap"
+              onClick={() => navigate('/app/service-orders/new')}
+              style={{ backgroundColor: brandPrimary }}
+              className="hover:opacity-90 text-white px-5 py-3.5 rounded-2xl font-black uppercase text-[10px] tracking-widest shadow-lg flex items-center gap-2 italic cursor-pointer whitespace-nowrap"
             >
               <PlusCircle size={16} /> Nova Entrada / OS
             </button>
             <button
-              onClick={() => navigate('/patio')}
+              onClick={() => navigate('/app/patio')}
               className="bg-white/10 hover:bg-white/15 text-white px-5 py-3.5 rounded-2xl font-black uppercase text-[10px] tracking-widest flex items-center gap-2 border border-white/10 italic cursor-pointer whitespace-nowrap"
             >
               <Kanban size={16} /> Quadro de Pátio
             </button>
             <button
-              onClick={() => navigate('/fiscal')}
+              onClick={() => navigate('/app/fiscal')}
               className="bg-white text-black hover:bg-zinc-200 px-5 py-3.5 rounded-2xl font-black uppercase text-[10px] tracking-widest flex items-center gap-2 italic cursor-pointer whitespace-nowrap"
             >
-              <Receipt size={16} className="text-[#FF2D55]" /> Fiscal NF-e
+              <Receipt size={16} style={{ color: brandPrimary }} /> Documentos & Fiscal
             </button>
           </div>
         </div>

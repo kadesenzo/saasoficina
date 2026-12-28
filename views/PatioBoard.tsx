@@ -215,9 +215,8 @@ const PatioBoard: React.FC<PatioBoardProps> = ({ session, syncData }) => {
   );
 
   const mechanicNames = useMemo(() => {
-    const defaults = ['Eduardo Maciel', 'Thiago Rover', 'Equipe Mecânica'];
     const fromEmployees = employees.filter((e) => e.status === 'Ativo').map((e) => e.name);
-    return Array.from(new Set([...fromEmployees, ...defaults]));
+    return Array.from(new Set([...fromEmployees, 'Equipe Técnica']));
   }, [employees]);
 
   const mapColumnMatch = (colId: OSStatus, orderStatus: OSStatus) => {

@@ -335,12 +335,24 @@ export interface AuthContextInfo extends AuthSessionPayload {
   via: 'bearer' | 'cookie';
 }
 
+export interface CommercialConfig {
+  implementationFeeMin: number;
+  implementationFeeMax: number;
+  defaultImplementationFee: number;
+  foundersLimit: number;
+  foundersFreeMonths: number;
+  gatewayStatus: 'AWAITING_CAKTO_CONFIG' | 'ACTIVE';
+  gatewayNote: string;
+  updatedAt: string;
+}
+
 export interface SaasDatabase {
   schemaVersion: number;
   createdAt: string;
   updatedAt: string;
   platformAdmins: PlatformAdminAccount[];
   plans: Plan[];
+  commercialConfig?: CommercialConfig;
   organizations: Record<string, Organization>;
   orgSettings: Record<string, OrganizationSettings>;
   subscriptions: Record<string, Subscription>;

@@ -3,7 +3,8 @@ import {
   BarChart3, TrendingUp, DollarSign, Calendar, Users, Car, 
   ArrowDownRight, ArrowUpRight, Award, Wrench, Download, Printer, Filter
 } from 'lucide-react';
-import { ServiceOrder, UserSession, FinancialTransaction } from '../types';
+import { ServiceOrder, UserSession, FinancialTransaction, TransactionType } from '../types';
+import DocumentPrintHeader from '../components/DocumentPrintHeader';
 
 interface ReportsProps {
   session?: UserSession;
@@ -50,11 +51,20 @@ export const Reports: React.FC<ReportsProps> = ({ session }) => {
 
   const totalRevenue = filteredOrders.reduce((sum, os) => sum + (os.totalValue || 0), 0);
   const totalLabor = filteredOrders.reduce((sum, os) => sum + (os.laborValue || 0), 0);
-  const partsTotal = totalRevenue - totalLabor;
-  const estimatedPartsCost = partsTotal * 0.55; // Estimated 45% parts margin
-  const generalExpenses = 2850; // Operating overhead (rent, power, tools)
-  const totalCosts = estimatedPartsCost + (period === 'TODAY' ? generalExpenses / 30 : generalExpenses);
-  const estimatedNetProfit = Math.max(0, totalRevenue - totalCosts);
+  const partsTotal = Math.max(0, totalRevenue - totalLabor);
+  const estimatedPartsCost = partsTotal * 0.55; // Estimativa padrão quando custo unitário não informado
+  const recordedExpenses = transactions
+    .filter((t) => {
+      if (t.type !== TransactionType.EXPENSE) return false;
+      const d = new Date(t.date);
+      if (Number.isNaN(d.getTime())) return false;
+      if (period === 'TODAY') return d.toDateString() === now.toDateString();
+      if (period === 'MONTH') return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      return d.getFullYear() === now.getFullYear();
+    })
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+  const totalCosts = estimatedPartsCost + recordedExpenses;
+  const estimatedNetProfit = totalRevenue - totalCosts;
   const marginPercentage = totalRevenue > 0 ? ((estimatedNetProfit / totalRevenue) * 100).toFixed(1) : '0';
   const ticketMedio = filteredOrders.length > 0 ? (totalRevenue / filteredOrders.length) : 0;
 
@@ -80,9 +90,16 @@ export const Reports: React.FC<ReportsProps> = ({ session }) => {
     .slice(0, 5);
 
   return (
-    <div className="w-full max-w-[1200px] space-y-6 pb-20 animate-in fade-in duration-300">
+    <div className="w-full max-w-[1200px] space-y-6 pb-20 animate-in fade-in duration-300 printable-doc">
+      <div className="hidden print:block mb-4">
+        <DocumentPrintHeader
+          title="Relatório Gerencial"
+          dateLabel={`Período: ${period === 'TODAY' ? 'Hoje' : period === 'MONTH' ? 'Este Mês' : 'Ano Vigente'} • ${new Date().toLocaleDateString('pt-BR')}`}
+        />
+      </div>
+
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 bg-zinc-950/80 border border-white/5 rounded-3xl backdrop-blur-xl">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 bg-zinc-950/80 border border-white/5 rounded-3xl backdrop-blur-xl no-print">
         <div>
           <div className="flex items-center gap-2 text-cyan-400 text-xs font-black uppercase tracking-widest">
             <BarChart3 size={16} />
@@ -92,26 +109,35 @@ export const Reports: React.FC<ReportsProps> = ({ session }) => {
             Relatórios Financeiros & de Lucro
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Faturamento, custos reais de peças, margens líquidas, ticket médio e produtividade da bancada.
+            Faturamento, despesas registradas, margens, ticket médio e produtividade da bancada.
           </p>
         </div>
 
-        {/* Period Selector */}
-        <div className="flex items-center gap-1.5 p-1 bg-zinc-900 border border-white/10 rounded-2xl">
-          {[
-            { id: 'TODAY', label: 'Hoje' },
-            { id: 'MONTH', label: 'Este Mês' },
-            { id: 'YEAR', label: 'Ano Vigente' }
-          ].map(p => (
-            <button
-              key={p.id}
-              onClick={() => setPeriod(p.id as any)}
-              className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all
-                ${period === p.id ? 'bg-[#FF2D55] text-white shadow-md shadow-[#FF2D55]/30' : 'text-zinc-400 hover:text-white'}`}
-            >
-              {p.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-bold text-white flex items-center gap-2 cursor-pointer"
+          >
+            <Printer size={14} /> Imprimir / PDF
+          </button>
+          {/* Period Selector */}
+          <div className="flex items-center gap-1.5 p-1 bg-zinc-900 border border-white/10 rounded-2xl">
+            {[
+              { id: 'TODAY', label: 'Hoje' },
+              { id: 'MONTH', label: 'Este Mês' },
+              { id: 'YEAR', label: 'Ano Vigente' }
+            ].map(p => (
+              <button
+                key={p.id}
+                onClick={() => setPeriod(p.id as any)}
+                className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all cursor-pointer
+                  ${period === p.id ? 'bg-[#FF2D55] text-white shadow-md shadow-[#FF2D55]/30' : 'text-zinc-400 hover:text-white'}`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -218,6 +244,10 @@ export const Reports: React.FC<ReportsProps> = ({ session }) => {
           </div>
         </div>
       </div>
+
+      <p className="text-[10px] text-center text-zinc-500 uppercase tracking-wider pt-2">
+        Relatório gerencial interno — sem validade fiscal (NF-e / NFS-e). Despesas operacionais refletem apenas lançamentos reais registrados.
+      </p>
     </div>
   );
 };

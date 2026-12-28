@@ -179,7 +179,8 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
         height: clone.offsetHeight
       });
       const link = document.createElement('a');
-      link.download = `MM_CAR_NOTA_OS_${previewOrder.osNumber}.png`;
+      const safeName = (config.tradeName || brandName || 'oficina').replace(/[^a-zA-Z0-9]+/g, '_').toUpperCase();
+      link.download = `${safeName}_OS_${previewOrder.osNumber}.png`;
       link.href = canvas.toDataURL('image/png', 1.0);
       link.click();
     } catch {
@@ -217,7 +218,10 @@ const Fiscal: React.FC<FiscalProps> = ({ session, syncData }) => {
             Notas — {brandName}
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            {config.companyName} • CNPJ {config.cnpj} • {config.address}
+            {config.companyName} {config.cnpj ? `• CNPJ ${config.cnpj}` : ''} {config.address ? `• ${config.address}` : ''}
+          </p>
+          <p className="text-[11px] text-amber-300/90 mt-1.5 font-semibold">
+            Aviso: recibos e comprovantes de OS são documentos internos sem validade de Nota Fiscal Eletrônica (NF-e/NFS-e) autorizada pela SEFAZ.
           </p>
         </div>
 

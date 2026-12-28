@@ -66,10 +66,10 @@ const PlatformLayout: React.FC<PlatformLayoutProps> = ({
             </div>
             <div className="min-w-0">
               <p className="text-sm font-black tracking-tight text-white truncate">
-                AUREVON Technology
+                AUREVON CONTROL
               </p>
               <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-300/90 truncate">
-                Console SaaS Admin
+                Administração SaaS
               </p>
             </div>
           </div>
@@ -168,10 +168,10 @@ const PlatformLayout: React.FC<PlatformLayoutProps> = ({
             </button>
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-400 truncate">
-                AUREVON Auto · Ambiente Corporativo SaaS
+                AUREVON CONTROL · Administração da Plataforma
               </p>
               <p className="text-[11px] text-slate-400 truncate hidden sm:block">
-                Gestão centralizada de organizações, assinaturas, Founders e segurança multi-tenant
+                Gestão centralizada de oficinas, personalização exclusiva, planos, assinaturas e segurança multi-tenant
               </p>
             </div>
           </div>

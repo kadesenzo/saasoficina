@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   FileText, CheckCircle2, XCircle, Clock, MessageCircle,
-  Search, Eye, DollarSign, Copy, Check, Edit3, History, X, Save, Plus, Trash2
+  Search, Eye, DollarSign, Copy, Check, Edit3, History, X, Save, Plus, Trash2, Printer
 } from 'lucide-react';
 import { ServiceOrder, OSStatus, UserSession, BudgetRevision, OSItem } from '../types';
 import {
@@ -328,6 +328,13 @@ export const Budgets: React.FC<BudgetsProps> = ({ session, syncData }) => {
             <span className="text-[9px] font-black uppercase tracking-wider text-red-400 block">Recusados</span>
             <span className="text-lg font-black text-red-400 font-mono tabular-nums">{refusedCount}</span>
           </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="no-print px-4 py-3 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-bold text-white flex items-center gap-2 cursor-pointer"
+          >
+            <Printer size={14} /> Imprimir / PDF
+          </button>
         </div>
       </div>
 

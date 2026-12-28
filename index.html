@@ -4,17 +4,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>MM Car Auto Center — Sistema de Gestão Empresarial</title>
-    <meta name="description" content="Sistema completo de gestão automotiva multi-setor para a MM Car Auto Center: Diretoria, Recepção e Pátio, Mecânicos, Estoque e Financeiro/Fiscal.">
-    <meta property="og:title" content="MM Car Auto Center — Sistema de Gestão Empresarial">
-    <meta property="og:description" content="Sistema completo de gestão automotiva multi-setor para a MM Car Auto Center.">
+    <title>AUREVON Auto — Gestão Multi-Tenant para Oficinas Mecânicas</title>
+    <meta name="description" content="AUREVON Auto: plataforma SaaS multi-tenant para gestão de oficinas mecânicas com ambientes independentes, ordens de serviço, orçamentos, estoque e financeiro.">
+    <meta property="og:title" content="AUREVON Auto — Gestão para Oficinas Mecânicas">
+    <meta property="og:description" content="Plataforma SaaS multi-tenant da AUREVON Technology para gestão completa de oficinas mecânicas.">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="theme-color" content="#050505">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="AUREVON AI">
+    <meta name="apple-mobile-web-app-title" content="AUREVON Auto">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -323,13 +323,37 @@
         
         .glow-red { box-shadow: 0 0 20px rgba(255, 45, 85, 0.4); }
 
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+
         @media print {
+            body { background: #ffffff !important; color: #000000 !important; }
+            .no-print, aside, header, nav { display: none !important; }
             body * { visibility: hidden; }
-            .invoice-preview-wrapper, .invoice-preview-wrapper * { visibility: visible; }
-            .invoice-preview-wrapper { position: fixed; left: 0; top: 0; padding: 0; }
+            .invoice-preview-wrapper, .invoice-preview-wrapper *,
+            .printable-doc, .printable-doc * { visibility: visible; }
+            .invoice-preview-wrapper { position: fixed; left: 0; top: 0; padding: 0; width: 100%; }
+            .printable-doc {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: #ffffff !important;
+                color: #000000 !important;
+                padding: 24px !important;
+                box-shadow: none !important;
+                border: none !important;
+            }
+            .printable-doc * { color: #000000 !important; border-color: #d4d4d8 !important; background: transparent !important; }
             .invoice-container-scaled { transform: none !important; box-shadow: none; border: none; margin: 0 !important; }
             .kaen-invoice-render { border: none; padding: 40px; }
-            @page { size: A4; margin: 0; }
+            @page { size: A4; margin: 10mm; }
         }
     </style>
 </head>

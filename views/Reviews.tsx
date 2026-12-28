@@ -11,30 +11,7 @@ interface ReviewsProps {
   syncData?: (key: string, data: any) => Promise<void>;
 }
 
-const INITIAL_REVIEWS: CustomerReview[] = [
-  {
-    id: 'rev-1',
-    clientName: 'Claudio Ferreira',
-    clientPhone: '11987654321',
-    vehicleModel: 'Toyota Corolla 2014',
-    rating: 5,
-    feedback: 'Excelente atendimento e transparência. Mandaram as fotos das peças trocadas na hora pelo WhatsApp e o carro ficou perfeito.',
-    source: 'Google',
-    date: new Date().toISOString(),
-    status: 'Avaliado'
-  },
-  {
-    id: 'rev-2',
-    clientName: 'Mariana Souza',
-    clientPhone: '11999887766',
-    vehicleModel: 'Honda HR-V 2018',
-    rating: 5,
-    feedback: 'Oficina limpa, equipe pontual e preço justo. Com certeza voltarei para as próximas revisões.',
-    source: 'WhatsApp',
-    date: new Date(Date.now() - 86400000 * 2).toISOString(),
-    status: 'Avaliado'
-  }
-];
+const INITIAL_REVIEWS: CustomerReview[] = [];
 
 export const Reviews: React.FC<ReviewsProps> = ({ session, syncData }) => {
   const [reviews, setReviews] = useState<CustomerReview[]>([]);
@@ -58,10 +35,9 @@ export const Reviews: React.FC<ReviewsProps> = ({ session, syncData }) => {
     const loadData = () => {
       const saved = localStorage.getItem(`kaenpro_${tenant}_reviews`);
       if (saved) {
-        try { setReviews(JSON.parse(saved)); } catch (e) { setReviews(INITIAL_REVIEWS); }
+        try { setReviews(JSON.parse(saved)); } catch { setReviews([]); }
       } else {
-        setReviews(INITIAL_REVIEWS);
-        localStorage.setItem(`kaenpro_${tenant}_reviews`, JSON.stringify(INITIAL_REVIEWS));
+        setReviews([]);
       }
 
       const savedOrders = localStorage.getItem(`kaenpro_${tenant}_orders`);

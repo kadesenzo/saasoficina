@@ -169,7 +169,7 @@ export const AntesEDepoisModal: React.FC<AntesEDepoisModalProps> = ({
   const handleShareWhatsApp = () => {
     const phoneClean = (os.clientPhone || '').replace(/\D/g, '');
     const text = encodeURIComponent(
-      `🏁 *${(fiscal.tradeName || 'MM CAR AUTO CENTER').toUpperCase()} - LAUDO DE VISTORIA TÉCNICA*\n\n` +
+      `🏁 *${(fiscal.tradeName || 'OFICINA').toUpperCase()} - LAUDO DE VISTORIA TÉCNICA*\n\n` +
       `Olá *${os.clientName}*! Registramos o acompanhamento visual do seu veículo *${os.vehicleModel}* (Placa *${os.vehiclePlate}*).\n\n` +
       `📋 *OS:* #${os.osNumber}\n` +
       `🔧 *Serviço:* ${os.problem}\n` +

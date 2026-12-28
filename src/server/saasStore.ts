@@ -7,6 +7,7 @@ import {
   type AuditLog,
   type BillingPayment,
   type BillingPaymentStatus,
+  type CommercialConfig,
   type ImplementationFee,
   type ImplementationFeeStatus,
   type ModuleKey,
@@ -94,6 +95,17 @@ const DEFAULT_PLANS: Plan[] = [
     isFoundersProgram: false
   }
 ];
+
+const DEFAULT_COMMERCIAL_CONFIG: CommercialConfig = {
+  implementationFeeMin: 250,
+  implementationFeeMax: 400,
+  defaultImplementationFee: 300,
+  foundersLimit: 3,
+  foundersFreeMonths: 12,
+  gatewayStatus: 'AWAITING_CAKTO_CONFIG',
+  gatewayNote: 'Aguardando link/documentação oficial da Cakto para ativar checkout e webhooks automáticos.',
+  updatedAt: new Date().toISOString()
+};
 
 const DEFAULT_ONBOARDING_STEPS: OnboardingChecklist['steps'] = {
   orgCreated: true,
@@ -343,6 +355,7 @@ function createEmptyDb(): SaasDatabase {
     updatedAt: now,
     platformAdmins: [],
     plans: DEFAULT_PLANS,
+    commercialConfig: { ...DEFAULT_COMMERCIAL_CONFIG, updatedAt: now },
     organizations: {},
     orgSettings: {},
     subscriptions: {},
@@ -384,6 +397,9 @@ export function loadSaasDb(): SaasDatabase {
         ...createEmptyDb(),
         ...parsed,
         plans: Array.isArray(parsed.plans) && parsed.plans.length > 0 ? parsed.plans : [...DEFAULT_PLANS],
+        commercialConfig: parsed.commercialConfig
+          ? { ...DEFAULT_COMMERCIAL_CONFIG, ...parsed.commercialConfig }
+          : { ...DEFAULT_COMMERCIAL_CONFIG },
         platformAdmins: Array.isArray(parsed.platformAdmins) ? parsed.platformAdmins : [],
         organizations: parsed.organizations || {},
         orgSettings: parsed.orgSettings || {},
@@ -569,6 +585,128 @@ export function listPlans(): Plan[] {
 export function getPlan(code: PlanCode): Plan {
   const db = loadSaasDb();
   return db.plans.find((p) => p.code === code) || db.plans[1] || DEFAULT_PLANS[1];
+}
+
+export function getCommercialConfig(): CommercialConfig {
+  const db = loadSaasDb();
+  if (!db.commercialConfig) {
+    db.commercialConfig = { ...DEFAULT_COMMERCIAL_CONFIG };
+  }
+  return db.commercialConfig;
+}
+
+export function updateCommercialConfig(
+  patch: Partial<Pick<CommercialConfig, 'implementationFeeMin' | 'implementationFeeMax' | 'defaultImplementationFee' | 'foundersLimit' | 'foundersFreeMonths' | 'gatewayNote'>>,
+  actor: { id: string; name: string }
+): CommercialConfig {
+  const db = loadSaasDb();
+  const current = getCommercialConfig();
+  const minFee = typeof patch.implementationFeeMin === 'number' && Number.isFinite(patch.implementationFeeMin) && patch.implementationFeeMin >= 0
+    ? Math.round(patch.implementationFeeMin * 100) / 100
+    : current.implementationFeeMin;
+  const maxFee = typeof patch.implementationFeeMax === 'number' && Number.isFinite(patch.implementationFeeMax) && patch.implementationFeeMax >= minFee
+    ? Math.round(patch.implementationFeeMax * 100) / 100
+    : Math.max(minFee, current.implementationFeeMax);
+  const defFee = typeof patch.defaultImplementationFee === 'number' && Number.isFinite(patch.defaultImplementationFee) && patch.defaultImplementationFee >= 0
+    ? Math.round(patch.defaultImplementationFee * 100) / 100
+    : current.defaultImplementationFee;
+  const foundersLimit = typeof patch.foundersLimit === 'number' && Number.isFinite(patch.foundersLimit) && patch.foundersLimit >= 0
+    ? Math.min(50, Math.floor(patch.foundersLimit))
+    : current.foundersLimit;
+  const foundersFreeMonths = typeof patch.foundersFreeMonths === 'number' && Number.isFinite(patch.foundersFreeMonths) && patch.foundersFreeMonths >= 0
+    ? Math.min(36, Math.floor(patch.foundersFreeMonths))
+    : current.foundersFreeMonths;
+
+  const updated: CommercialConfig = {
+    ...current,
+    implementationFeeMin: minFee,
+    implementationFeeMax: maxFee,
+    defaultImplementationFee: defFee,
+    foundersLimit,
+    foundersFreeMonths,
+    gatewayNote: typeof patch.gatewayNote === 'string' ? patch.gatewayNote.trim().slice(0, 400) : current.gatewayNote,
+    updatedAt: new Date().toISOString()
+  };
+
+  db.commercialConfig = updated;
+
+  const foundersPlan = db.plans.find((p) => p.code === 'founders');
+  if (foundersPlan) {
+    foundersPlan.limitOrganizations = foundersLimit;
+    foundersPlan.freeMonths = foundersFreeMonths;
+  }
+
+  recordAuditLog({
+    scope: 'platform',
+    organizationId: null,
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: 'PLATFORM_ADMIN',
+    action: 'COMMERCIAL_CONFIG_UPDATED',
+    target: 'Parâmetros Comerciais',
+    details: `Impl.: R$ ${minFee}–${maxFee} (padrão R$ ${defFee}) | Founders: ${foundersLimit} vagas / ${foundersFreeMonths}m grátis`
+  });
+  return updated;
+}
+
+export function updatePlan(
+  code: PlanCode,
+  patch: Partial<Pick<Plan, 'name' | 'description' | 'monthlyPrice' | 'regularMonthlyPrice' | 'maxUsers' | 'freeMonths' | 'limitOrganizations' | 'includedModules'>>,
+  actor: { id: string; name: string }
+): Plan {
+  const db = loadSaasDb();
+  const idx = db.plans.findIndex((p) => p.code === code);
+  if (idx === -1) throw new Error('Plano não encontrado.');
+  const current = db.plans[idx];
+
+  const monthlyPrice =
+    typeof patch.monthlyPrice === 'number' && Number.isFinite(patch.monthlyPrice) && patch.monthlyPrice >= 0
+      ? Math.round(patch.monthlyPrice * 100) / 100
+      : current.monthlyPrice;
+  const regularMonthlyPrice =
+    typeof patch.regularMonthlyPrice === 'number' && Number.isFinite(patch.regularMonthlyPrice) && patch.regularMonthlyPrice >= 0
+      ? Math.round(patch.regularMonthlyPrice * 100) / 100
+      : current.regularMonthlyPrice;
+  const maxUsers =
+    typeof patch.maxUsers === 'number' && Number.isFinite(patch.maxUsers) && patch.maxUsers >= 1
+      ? Math.min(500, Math.floor(patch.maxUsers))
+      : current.maxUsers;
+  const freeMonths =
+    typeof patch.freeMonths === 'number' && Number.isFinite(patch.freeMonths) && patch.freeMonths >= 0
+      ? Math.min(36, Math.floor(patch.freeMonths))
+      : current.freeMonths;
+
+  const updated: Plan = {
+    ...current,
+    name: typeof patch.name === 'string' && patch.name.trim() ? patch.name.trim().slice(0, 80) : current.name,
+    description: typeof patch.description === 'string' ? patch.description.trim().slice(0, 300) : current.description,
+    monthlyPrice,
+    regularMonthlyPrice,
+    maxUsers,
+    freeMonths,
+    limitOrganizations:
+      patch.limitOrganizations === null
+        ? null
+        : typeof patch.limitOrganizations === 'number' && Number.isFinite(patch.limitOrganizations) && patch.limitOrganizations >= 0
+        ? Math.floor(patch.limitOrganizations)
+        : current.limitOrganizations,
+    includedModules: Array.isArray(patch.includedModules)
+      ? patch.includedModules.filter((m): m is ModuleKey => ALL_MODULES.includes(m))
+      : current.includedModules
+  };
+
+  db.plans[idx] = updated;
+  recordAuditLog({
+    scope: 'platform',
+    organizationId: null,
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: 'PLATFORM_ADMIN',
+    action: 'PLAN_UPDATED',
+    target: `${updated.name} (${updated.code})`,
+    details: `Mensal: R$ ${updated.monthlyPrice} | Regular: R$ ${updated.regularMonthlyPrice} | Máx usuários: ${updated.maxUsers}`
+  });
+  return updated;
 }
 
 export function getOrganizationById(orgId: string): Organization | null {
@@ -850,11 +988,13 @@ export function createOrganization(
     throw new Error('A senha inicial do proprietário deve ter pelo menos 8 caracteres (ou salve como rascunho parcial).');
   }
 
+  const commercialCfg = getCommercialConfig();
   const plan = getPlan(input.planCode || 'start');
   const isFounder = Boolean(input.isFounder || plan.code === 'founders');
   const currentFounders = Object.values(db.organizations).filter((o) => o.isFounder);
-  if (isFounder && currentFounders.length >= 3) {
-    throw new Error('Limite do Programa Fundadores atingido (máximo de 3 oficinas).');
+  const foundersLimit = commercialCfg.foundersLimit ?? 3;
+  if (isFounder && currentFounders.length >= foundersLimit) {
+    throw new Error(`Limite do Programa Fundadores atingido (máximo de ${foundersLimit} oficinas).`);
   }
 
   const nowDate = new Date();
@@ -923,21 +1063,22 @@ export function createOrganization(
     organization
   );
 
+  const founderMonths = commercialCfg.foundersFreeMonths ?? 12;
   const subscription: Subscription = {
     organizationId: orgId,
     planCode: organization.planCode,
     status: isFounder ? 'ACTIVE' : organization.status === 'ACTIVE' ? 'ACTIVE' : 'TRIAL',
     monthlyAmount: isFounder ? 0 : plan.monthlyPrice,
     isFounder,
-    freeMonths: isFounder ? 12 : 0,
+    freeMonths: isFounder ? founderMonths : 0,
     founderStartedAt: isFounder ? now : null,
-    founderEndsAt: isFounder ? addMonthsIso(nowDate, 12) : null,
+    founderEndsAt: isFounder ? addMonthsIso(nowDate, founderMonths) : null,
     trialEndsAt: isFounder ? null : addMonthsIso(nowDate, 1),
     currentPeriodStart: now,
-    currentPeriodEnd: isFounder ? addMonthsIso(nowDate, 12) : addMonthsIso(nowDate, 1),
+    currentPeriodEnd: isFounder ? addMonthsIso(nowDate, founderMonths) : addMonthsIso(nowDate, 1),
     provider: 'manual',
     notes: isFounder
-      ? `Programa Fundadores (#${organization.founderSlot}/3) — 12 meses de gratuidade.`
+      ? `Programa Fundadores (#${organization.founderSlot}/${foundersLimit}) — ${founderMonths} meses de gratuidade.`
       : `Plano ${plan.name} criado durante o cadastro${isDraft ? ' (rascunho)' : ''}.`,
     updatedAt: now
   };
@@ -947,7 +1088,7 @@ export function createOrganization(
       ? input.implementationFeeAmount
       : isFounder
       ? 0
-      : 300;
+      : commercialCfg.defaultImplementationFee;
   const feeStatus: ImplementationFeeStatus =
     input.implementationFeeStatus || (isFounder || feeAmount === 0 ? 'WAIVED' : 'PENDING');
 
@@ -1748,6 +1889,7 @@ export function getPlatformOverview() {
     };
   });
 
+  const commercialConfig = getCommercialConfig();
   return {
     kpis: {
       totalOrgs,
@@ -1758,7 +1900,7 @@ export function getPlatformOverview() {
       suspendedOrgs,
       activeSubscriptions,
       founderOrgs,
-      founderSlotsAvailable: Math.max(0, 3 - founderOrgs),
+      founderSlotsAvailable: Math.max(0, (commercialConfig.foundersLimit ?? 3) - founderOrgs),
       payingOrgs,
       mrr,
       implementationRevenuePaid,
@@ -1769,7 +1911,8 @@ export function getPlatformOverview() {
       (a, b) => new Date(b.organization.createdAt).getTime() - new Date(a.organization.createdAt).getTime()
     ),
     plans: db.plans,
-    gatewayStatus: 'AWAITING_CAKTO_CONFIG' as const
+    commercialConfig,
+    gatewayStatus: commercialConfig.gatewayStatus
   };
 }
 

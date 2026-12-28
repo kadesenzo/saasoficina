@@ -112,6 +112,9 @@ export const DocumentPrintFooter: React.FC<{ dark?: boolean }> = ({ dark = false
     >
       <p className="font-semibold">{footerText}</p>
       {contact && <p className="font-mono">{contact}</p>}
+      <p className="text-[9px] uppercase tracking-wider opacity-75 pt-0.5">
+        Documento interno — sem validade de Nota Fiscal Eletrônica (NF-e / NFS-e)
+      </p>
     </div>
   );
 };

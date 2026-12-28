@@ -26,6 +26,7 @@ import {
   findPublicOrgBrandingBySlug,
   getActiveOrganizationIds,
   getAllOrgData,
+  getCommercialConfig,
   getOrgBillingSummary,
   getOrgCollection,
   getOrganizationById,
@@ -56,11 +57,13 @@ import {
   setOrgCollection,
   setupFirstPlatformAdmin,
   updateBillingPaymentStatus,
+  updateCommercialConfig,
   updateImplementationFee,
   updateOnboarding,
   updateOrganization,
   updateOrganizationSettings,
   updateOrgUser,
+  updatePlan,
   updateSubscription
 } from "./src/server/saasStore";
 import type {
@@ -793,24 +796,77 @@ app.get("/api/org/settings", authMw.requireOrgContext, (req: AuthenticatedReques
   });
 });
 
+const PLATFORM_EXCLUSIVE_SETTINGS_FIELDS = new Set([
+  "displayName",
+  "tradeName",
+  "legalName",
+  "cnpj",
+  "ie",
+  "im",
+  "logoUrl",
+  "coverImageUrl",
+  "primaryColor",
+  "secondaryColor",
+  "documentHeader",
+  "documentFooter",
+  "documentContact",
+  "osPrefix",
+  "budgetPrefix",
+  "receiptPrefix",
+  "checklistPrefix",
+  "nextOsNumber",
+  "nextBudgetNumber",
+  "nextReceiptNumber",
+  "nextChecklistNumber",
+  "address",
+  "cityState",
+  "zipCode",
+  "street",
+  "streetNumber",
+  "complement",
+  "neighborhood",
+  "city",
+  "state",
+  "phone",
+  "whatsapp",
+  "email",
+  "website",
+  "responsibleName"
+]);
+
 app.put("/api/org/settings", authMw.requireOrgAdmin, (req: AuthenticatedRequest, res) => {
   try {
     const orgId = req.auth!.organizationId!;
-    const updated = updateOrganizationSettings(orgId, req.body || {});
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const attemptedRestricted = Object.keys(body).filter((k) => PLATFORM_EXCLUSIVE_SETTINGS_FIELDS.has(k));
+    if (attemptedRestricted.length > 0) {
+      return res.status(403).json({
+        error:
+          "Identidade visual, dados empresariais, contatos e personalização de documentos são configurados exclusivamente pela equipe AUREVON Technology no painel AUREVON CONTROL.",
+        restrictedFields: attemptedRestricted
+      });
+    }
+
+    const operationalPatch: Record<string, unknown> = {};
+    if (typeof body.businessHours === "string") operationalPatch.businessHours = body.businessHours;
+    if (Array.isArray(body.defaultVehicleTypes)) operationalPatch.defaultVehicleTypes = body.defaultVehicleTypes;
+    if (Array.isArray(body.defaultServices)) operationalPatch.defaultServices = body.defaultServices;
+
+    const updated = updateOrganizationSettings(orgId, operationalPatch);
     recordAuditLog({
       scope: "organization",
       organizationId: orgId,
       actorId: req.auth!.userId,
       actorName: req.auth!.displayName,
       actorRole: req.auth!.role,
-      action: "SETTINGS_UPDATED",
+      action: "OPERATIONAL_PREFS_UPDATED",
       target: updated.displayName,
-      details: "Identidade visual e configurações empresariais atualizadas."
+      details: "Preferências operacionais da oficina atualizadas."
     });
     broadcastToOrg(orgId, { key: "__org_settings__", value: updated });
     res.json({ success: true, settings: updated });
   } catch (err: any) {
-    res.status(400).json({ error: err?.message || "Erro ao salvar configurações." });
+    res.status(400).json({ error: err?.message || "Erro ao salvar preferências operacionais." });
   }
 });
 
@@ -1031,6 +1087,35 @@ app.get("/api/platform/overview", authMw.requirePlatformAdmin, (_req, res) => {
 
 app.get("/api/platform/plans", authMw.requirePlatformAdmin, (_req, res) => {
   res.json(listPlans());
+});
+
+app.patch("/api/platform/plans/:code", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    const code = String(req.params.code || "") as PlanCode;
+    const updated = updatePlan(code, req.body || {}, {
+      id: req.auth!.userId,
+      name: req.auth!.username
+    });
+    res.json({ success: true, plan: updated });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao atualizar plano." });
+  }
+});
+
+app.get("/api/platform/commercial-config", authMw.requirePlatformAdmin, (_req, res) => {
+  res.json(getCommercialConfig());
+});
+
+app.patch("/api/platform/commercial-config", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    const updated = updateCommercialConfig(req.body || {}, {
+      id: req.auth!.userId,
+      name: req.auth!.username
+    });
+    res.json({ success: true, commercialConfig: updated });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao atualizar parâmetros comerciais." });
+  }
 });
 
 app.get("/api/platform/organizations", authMw.requirePlatformAdmin, (_req, res) => {

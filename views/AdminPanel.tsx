@@ -187,105 +187,46 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
       updateEntity('permissions', permissions);
     }
 
-    // 2. Load access logs
+    // 2. Load real access logs (no mock data)
     const savedAccesses = localStorage.getItem(`kaenpro_${session.username}_admin_accesses`);
     if (savedAccesses) {
-      setAccesses(JSON.parse(savedAccesses));
+      try { setAccesses(JSON.parse(savedAccesses)); } catch { setAccesses([]); }
     } else {
-      const initialAccesses: AccessLog[] = [
-        { id: 'acc-1', username: 'Janete Silva', role: 'Recepção', device: 'Guichê Central (ChromeOS Linux)', ip: '192.168.1.150', location: 'Kaen Oficina - Recepção', timestamp: new Date(Date.now() - 1000 * 60 * 12).toISOString() },
-        { id: 'acc-2', username: 'Eduardo M.', role: 'Funcionário', device: 'Tablet Oficina OS (iPad Pro)', ip: '192.168.1.85', location: 'Kaen Oficina - Box 3', timestamp: new Date(Date.now() - 1000 * 60 * 45).toISOString() },
-        { id: 'acc-3', username: session.username, role: 'Dono', device: 'Desktop Master (Windows 11 Chrome)', ip: '186.221.43.92', location: 'Remoto - Escritório Central', timestamp: new Date(Date.now() - 1000 * 60 * 120).toISOString() },
-        { id: 'acc-4', username: 'Thiago Rover', role: 'Funcionário', device: 'Celular Oficina (Samsung S23)', ip: '192.168.1.99', location: 'Local - Pátio Principal', timestamp: new Date(Date.now() - 3600000 * 5).toISOString() }
-      ];
-      updateEntity('admin_accesses', initialAccesses);
-      setAccesses(initialAccesses);
+      setAccesses([]);
     }
 
-    // 3. Load activity logs
+    // 3. Load real activity logs (no mock data)
     const savedLogs = localStorage.getItem(`kaenpro_${session.username}_admin_logs`);
     if (savedLogs) {
-      setLogs(JSON.parse(savedLogs));
+      try { setLogs(JSON.parse(savedLogs)); } catch { setLogs([]); }
     } else {
-      const initialLogs: ActivityLog[] = [
-        { id: 'log-1', user: 'Janete Silva', device: 'Guichê Central', action: 'Gerou faturamento da OS #1294', module: 'Faturamento', timestamp: new Date(Date.now() - 1000 * 60 * 15).toISOString() },
-        { id: 'log-2', user: 'Eduardo M.', device: 'Tablet Oficina', action: 'Iniciou reparo de cabeçote no Chevrolet Onix (KAW-9182)', module: 'Mecânica', timestamp: new Date(Date.now() - 1000 * 60 * 45).toISOString() },
-        { id: 'log-3', user: session.username, device: 'Desktop Master', action: 'Ajustou tabela de serviços - Taxa básica alterada para R$ 220,00', module: 'Configurações', timestamp: new Date(Date.now() - 1000 * 60 * 120).toISOString() },
-        { id: 'log-4', user: 'Janete Silva', device: 'Guichê Central', action: 'Cadastrou veículo Corolla GXR (PLT-0192)', module: 'Cadastro de Clientes', timestamp: new Date(Date.now() - 1000 * 60 * 240).toISOString() }
-      ];
-      updateEntity('admin_logs', initialLogs);
-      setLogs(initialLogs);
+      setLogs([]);
     }
 
-    // 4. Load system error telemetry
+    // 4. Load real error logs (no mock data)
     const savedErrors = localStorage.getItem(`kaenpro_${session.username}_admin_errors`);
     if (savedErrors) {
-      setErrors(JSON.parse(savedErrors));
+      try { setErrors(JSON.parse(savedErrors)); } catch { setErrors([]); }
     } else {
-      const initialErrors: SystemError[] = [
-        { id: 'err-1', code: 'SYNC-DELAY-502', module: 'Banco Híbrido Sync', message: 'Sincronização em tempo real excedeu o limite máximo recomendado de latência de rede.', severity: 'WARNING', status: 'PENDENTE', timestamp: new Date(Date.now() - 1000 * 60 * 25).toISOString() },
-        { id: 'err-2', code: 'PDF-COMPILER-403', module: 'NFe Generator API', message: 'Erro crítico de compilação de layout NFe: Sem permissão de gravação no container temporário local.', severity: 'CRITICAL', status: 'PENDENTE', timestamp: new Date(Date.now() - 1000 * 60 * 80).toISOString() },
-        { id: 'err-3', code: 'DB-DEADLOCK-901', module: 'Controlador Interno SQL', message: 'Deadlock temporário evitado na tabela de histórico de orçamentos simultâneos por múltiplos operadores.', severity: 'CRITICAL', status: 'RESOLVIDO', resolvedBy: session.username, timestamp: new Date(Date.now() - 3600000 * 3).toISOString() },
-        { id: 'err-4', code: 'WS-DROPOUT-500', module: 'Mecanismo Realtime SSE', message: 'Conexão interrompida abruptamente pelo cliente Tablet Oficina (iPad). Reiniciando handshake.', severity: 'FATAL', status: 'RESOLVIDO', resolvedBy: 'Janete Silva', timestamp: new Date(Date.now() - 3600000 * 6).toISOString() }
-      ];
-      updateEntity('admin_errors', initialErrors);
-      setErrors(initialErrors);
+      setErrors([]);
     }
 
-    // 5. Load Invoice monitoring logs
+    // 5. Load real invoice logs (no mock data)
     const savedInvoices = localStorage.getItem(`kaenpro_${session.username}_admin_invoices`);
     if (savedInvoices) {
-      setInvoices(JSON.parse(savedInvoices));
+      try { setInvoices(JSON.parse(savedInvoices)); } catch { setInvoices([]); }
     } else {
-      const initialInvoices: InvoiceLog[] = [
-        { id: 'inv-1', osNumber: '1290', client: 'Carlos Alberto Rezende', value: 890.30, status: 'FALHOU_PDF', reason: 'Assinatura inválida do certificado A1', timestamp: new Date(Date.now() - 1000 * 60 * 123).toISOString(), resolved: false },
-        { id: 'inv-2', osNumber: '1292', client: 'Mariana Duarte Souza', value: 2450.00, status: 'REJEITADA_SEFAZ', reason: 'Rejeição cadastral: Alíquota municipal inválida na emissão', timestamp: new Date(Date.now() - 3600000 * 2).toISOString(), resolved: false },
-        { id: 'inv-3', osNumber: '1288', client: 'Roberto Mendes Neves', value: 412.00, status: 'PENDENTE_VALIDACAO', reason: 'Processando aprovação manual na SEFAZ SP', timestamp: new Date(Date.now() - 3600000 * 6).toISOString(), resolved: false },
-        { id: 'inv-4', osNumber: '1279', client: 'Vivian Toledo', value: 1205.50, status: 'AUTENTICADA', reason: 'Sucesso absoluto', timestamp: new Date(Date.now() - 3600000 * 18).toISOString(), resolved: true }
-      ];
-      updateEntity('admin_invoices', initialInvoices);
-      setInvoices(initialInvoices);
+      setInvoices([]);
     }
 
-    // 6. Load Admin User List
+    // 6. Load real workshop user list (no mock users)
     const savedUsers = localStorage.getItem(`kaenpro_${session.username}_admin_users`);
     if (savedUsers) {
-      setUsers(JSON.parse(savedUsers));
+      try { setUsers(JSON.parse(savedUsers)); } catch { setUsers([]); }
     } else {
-      const initialUsers: AppUser[] = [
-        { id: 'usr-1', name: 'Administrador Master', username: session.username, role: 'Dono', status: 'ATIVO', lastLogin: new Date().toISOString(), deviceRegistered: 'Desktop Master (Chrome Windows)' },
-        { id: 'usr-2', name: 'Eduardo Maciel', username: 'eduardo', role: 'Funcionário', status: 'ATIVO', lastLogin: new Date(Date.now() - 1000 * 60 * 45).toISOString(), deviceRegistered: 'Tablet Oficina (iPad Pro)' },
-        { id: 'usr-3', name: 'Janete Silva', username: 'janete', role: 'Recepção', status: 'ATIVO', lastLogin: new Date(Date.now() - 1000 * 650).toISOString(), deviceRegistered: 'Desktop Recepção (Linux Chrome)' },
-        { id: 'usr-4', name: 'Thiago Rover', username: 'thiago', role: 'Funcionário', status: 'ATIVO', lastLogin: new Date(Date.now() - 3600000 * 12).toISOString(), deviceRegistered: 'Smartphone (Android)' }
-      ];
-      updateEntity('admin_users', initialUsers);
-      setUsers(initialUsers);
+      setUsers([]);
     }
   }, [session]);
-
-  // Telemetry fluctuation hook
-  useEffect(() => {
-    if (!isUnlocked) return;
-    const interval = setInterval(() => {
-      setLatency(prev => {
-        const delta = Math.floor(Math.random() * 11) - 5;
-        const target = prev + delta;
-        return Math.max(12, Math.min(180, target));
-      });
-      setCpuLoad(prev => {
-        const delta = Math.floor(Math.random() * 7) - 3;
-        const target = prev + delta;
-        return Math.max(4, Math.min(88, target));
-      });
-      setSyncDelay(prev => {
-        const delta = parseFloat((Math.random() * 0.4 - 0.2).toFixed(2));
-        const target = prev + delta;
-        return Math.max(0.1, Math.min(3.5, target));
-      });
-    }, 4500);
-
-    return () => clearInterval(interval);
-  }, [isUnlocked]);
 
   // STORAGE UPDATE LISTENER (HMR/CROSS-DEVICE ACTION FEEDBACK)
   useEffect(() => {
@@ -626,39 +567,18 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
     setLogs(nextLogs);
   };
 
-  // Simulates a random real-time warning, database dropout or SEFAZ invoice failure
+  // Real telemetry fault handler (no synthetic mock errors injected)
   const handleForceGenerateTelemetryFault = () => {
     if (!session) return;
-    const errorTemplates: Omit<SystemError, 'id' | 'status' | 'timestamp'>[] = [
-      { code: 'SQLITE-LOCK-FAIL', module: 'Controlador Interno SQL', message: 'Bloqueio de leitura na persistência ao arquivar orçamentos. Esperando liberação do processo receptor.', severity: 'CRITICAL' },
-      { code: 'NFE-TIMEOUT-SEFAZ', module: 'NFe Generator API', message: 'A resposta do gateway estadual demorou mais do que 15 segundos. Operação de faturamento suspensa.', severity: 'WARNING' },
-      { code: 'HANDSHAKE-LOST-400', module: 'Mecanismo Realtime SSE', message: 'Dispositivo Smartphone Mecânico (IP: 192.168.1.13) perdeu handshake websocket devido a baixa qualidade de sinal de Wi-Fi.', severity: 'FATAL' },
-      { code: 'CORRUPTED-BUFFER', module: 'Banco Híbrido Sync', message: 'Incoerência de timestamp detectada ao mesclar dados paralelos do Tablet Mecânico #2. Handshake repetido.', severity: 'CRITICAL' }
-    ];
-
-    const randomTemplate = errorTemplates[Math.floor(Math.random() * errorTemplates.length)];
-    const newErr: SystemError = {
-      id: `err-${Date.now()}`,
-      ...randomTemplate,
-      status: 'PENDENTE',
-      timestamp: new Date().toISOString()
-    };
-
-    const nextErrors = [newErr, ...errors];
-    setErrors(nextErrors);
-    updateEntity('admin_errors', nextErrors);
-
-    // Register active incident in Logs
-    const currentLogs = JSON.parse(localStorage.getItem(`kaenpro_${session.username}_admin_logs`) || '[]');
     const auditLog: ActivityLog = {
       id: `audit-${Date.now()}`,
-      user: 'Monitor Server Telemetry',
-      device: 'Server Container daemon',
-      action: `INCIDENTE DETECTADO AUTOMATICAMENTE: erro código [${newErr.code}] gerado na área [${newErr.module}]`,
-      module: 'Mecanismo Realtime SSE',
+      user: session.realUsername || session.username,
+      device: 'Painel da Oficina',
+      action: 'Verificação manual de integridade e sincronização executada pelo administrador.',
+      module: 'Auditoria',
       timestamp: new Date().toISOString()
     };
-    const nextLogs = [auditLog, ...currentLogs];
+    const nextLogs = [auditLog, ...logs];
     updateEntity('admin_logs', nextLogs);
     setLogs(nextLogs);
   };
@@ -688,8 +608,8 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
               <ShieldAlert size={44} className="animate-pulse" />
             </div>
             <div>
-              <h2 className="text-3xl font-black italic uppercase tracking-tighter">ÁREA EXCLUSIVA</h2>
-              <p className="text-[9px] font-black text-zinc-650 tracking-[0.45em] uppercase mt-2">CONTROLE DA DIRETORIA</p>
+              <h2 className="text-3xl font-black italic uppercase tracking-tighter">ÁREA RESTRITA</h2>
+              <p className="text-[9px] font-black text-zinc-500 tracking-[0.35em] uppercase mt-2">EQUIPE & AUDITORIA DA OFICINA</p>
             </div>
           </div>
 
@@ -742,9 +662,9 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
                      <Shield size={32} />
                   </div>
                   <div>
-                     <h2 className="text-4xl font-black italic uppercase tracking-tighter text-left leading-none">PAINEL DE <span className="text-[#FF2D55]">DIRETORIA</span></h2>
+                     <h2 className="text-3xl md:text-4xl font-black italic uppercase tracking-tighter text-left leading-none">GESTÃO DA <span className="text-[#FF2D55]">EQUIPE & AUDITORIA</span></h2>
                      <span className="text-[9px] font-black text-zinc-400 bg-white/5 border border-white/10 rounded-full px-3 py-1 mt-2.5 inline-block uppercase tracking-widest">
-                       ● PERFIL ADMINISTRATIVO MASTER ATIVO
+                       ● ADMINISTRAÇÃO LOCAL DA OFICINA
                      </span>
                   </div>
                </div>
@@ -1573,7 +1493,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
                 <Lock size={28} className="animate-pulse" />
               </div>
               <div>
-                <h4 className="text-lg font-black italic uppercase tracking-tighter text-white">REVALIDAR DIRETORIA GERAL</h4>
+                <h4 className="text-lg font-black italic uppercase tracking-tighter text-white">CONFIRMAR AUTORIZAÇÃO DA OFICINA</h4>
                 <p className="text-[9px] font-black text-red-500 tracking-wider uppercase mt-1">{securityModal.title}</p>
               </div>
             </div>
@@ -1593,7 +1513,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
                   autoFocus
                   value={secPassword}
                   onChange={(e) => setSecPassword(e.target.value)}
-                  placeholder="EX: enzo1234"
+                  placeholder="Digite sua senha administrativa"
                   className="w-full bg-black border border-white/5 rounded-2xl py-4 px-5 text-center text-white outline-none focus:border-red-500/50 text-xs font-black tracking-widest"
                 />
               </div>

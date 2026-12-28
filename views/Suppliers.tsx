@@ -10,36 +10,7 @@ interface SuppliersProps {
   syncData?: (key: string, data: any) => Promise<void>;
 }
 
-const INITIAL_SUPPLIERS: Supplier[] = [
-  {
-    id: 'sup-1',
-    name: 'Distribuidora Nakata & Freios Brasil',
-    contactName: 'Carlos Eduardo',
-    phone: '11987654321',
-    email: 'comercial@nakatafreios.com.br',
-    cnpj: '12.345.678/0001-90',
-    category: 'Freios e Suspensão',
-    products: 'Discos, Pastilhas, Amortecedores, Pivôs',
-    paymentTerms: '28 dias / Boleto e PIX',
-    rating: 5,
-    notes: 'Entrega rápida no mesmo dia em Registro/SP.',
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: 'sup-2',
-    name: 'Auto Peças Vale do Ribeira',
-    contactName: 'Renato Silva',
-    phone: '13998765432',
-    email: 'vendas@valeribeirapecas.com.br',
-    cnpj: '98.765.432/0001-11',
-    category: 'Motor e Filtros',
-    products: 'Correias, Filtros Mann, Velas NGK, Óleo Motul',
-    paymentTerms: 'À vista com 5% de desconto ou 30 dias',
-    rating: 4,
-    notes: 'Bom estoque local para emergências na bancada.',
-    createdAt: new Date().toISOString()
-  }
-];
+const INITIAL_SUPPLIERS: Supplier[] = [];
 
 export const Suppliers: React.FC<SuppliersProps> = ({ session, syncData }) => {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -66,12 +37,11 @@ export const Suppliers: React.FC<SuppliersProps> = ({ session, syncData }) => {
       if (saved) {
         try {
           setSuppliers(JSON.parse(saved));
-        } catch (e) {
-          setSuppliers(INITIAL_SUPPLIERS);
+        } catch {
+          setSuppliers([]);
         }
       } else {
-        setSuppliers(INITIAL_SUPPLIERS);
-        localStorage.setItem(`kaenpro_${tenant}_suppliers`, JSON.stringify(INITIAL_SUPPLIERS));
+        setSuppliers([]);
       }
     };
 

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
   ClipboardCheck, CheckCircle2, Camera, Search, Plus,
-  Car, Shield, Fuel, LogOut, X
+  Car, Shield, Fuel, LogOut, X, Printer
 } from 'lucide-react';
 import { ServiceOrder, UserSession, OSStatus } from '../types';
 import PatioCheckinModal from '../components/PatioCheckinModal';
 import AntesEDepoisModal from '../components/AntesEDepoisModal';
+import DocumentPrintHeader from '../components/DocumentPrintHeader';
 import {
   PATIO_CHECKLIST_CATEGORIES, readWorkshopData, writeWorkshopData,
   createOSTimelineEvent
@@ -110,8 +111,11 @@ export const ChecklistsView: React.FC<ChecklistsViewProps> = ({ session, syncDat
   };
 
   return (
-    <div className="w-full max-w-[1200px] space-y-6 pb-24 animate-in fade-in duration-300 text-left">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 bg-zinc-950/80 border border-white/10 rounded-3xl">
+    <div className="w-full max-w-[1200px] space-y-6 pb-24 animate-in fade-in duration-300 text-left printable-doc">
+      <div className="hidden print:block mb-4">
+        <DocumentPrintHeader title="Checklists de Entrada e Saída" dateLabel={new Date().toLocaleDateString('pt-BR')} />
+      </div>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-6 bg-zinc-950/80 border border-white/10 rounded-3xl no-print">
         <div>
           <div className="flex items-center gap-2 text-emerald-400 text-xs font-black uppercase tracking-widest">
             <ClipboardCheck size={16} />
@@ -125,13 +129,22 @@ export const ChecklistsView: React.FC<ChecklistsViewProps> = ({ session, syncDat
           </p>
         </div>
 
-        <button
-          onClick={() => setShowCheckinModal(true)}
-          className="px-5 py-3.5 bg-[#FF2D55] hover:bg-[#ff1744] text-white rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-2 shadow-lg cursor-pointer whitespace-nowrap"
-        >
-          <Plus size={16} />
-          <span>Novo Check-in (10 Itens)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-4 py-3.5 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-bold text-white flex items-center gap-2 cursor-pointer"
+          >
+            <Printer size={15} /> Imprimir / PDF
+          </button>
+          <button
+            onClick={() => setShowCheckinModal(true)}
+            className="px-5 py-3.5 bg-[#FF2D55] hover:bg-[#ff1744] text-white rounded-2xl text-xs font-black uppercase tracking-widest flex items-center gap-2 shadow-lg cursor-pointer whitespace-nowrap"
+          >
+            <Plus size={16} />
+            <span>Novo Check-in (10 Itens)</span>
+          </button>
+        </div>
       </div>
 
       {/* Overview Cards */}

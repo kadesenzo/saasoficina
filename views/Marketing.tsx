@@ -10,41 +10,7 @@ interface MarketingProps {
   syncData?: (key: string, data: any) => Promise<void>;
 }
 
-const INITIAL_LEADS: MarketingLead[] = [
-  {
-    id: 'lead-1',
-    name: 'Marcos Vinícius',
-    phone: '11998877665',
-    vehicleModel: 'Honda Civic 2019',
-    origin: 'Instagram',
-    stage: 'Contato',
-    estimatedValue: 1250,
-    notes: 'Viu post de revisão de suspensão no Instagram da Kaen.',
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: 'lead-2',
-    name: 'Dra. Juliana Prado',
-    phone: '11977665544',
-    vehicleModel: 'Jeep Compass 2021',
-    origin: 'Google',
-    stage: 'Orçamento',
-    estimatedValue: 2400,
-    notes: 'Pesquisou "mecânica de confiança em Registro" no Google Maps.',
-    createdAt: new Date().toISOString()
-  },
-  {
-    id: 'lead-3',
-    name: 'Roberto Andrade',
-    phone: '11966554433',
-    vehicleModel: 'Toyota Corolla 2017',
-    origin: 'Indicação',
-    stage: 'Serviço',
-    estimatedValue: 1800,
-    notes: 'Indicado pelo cliente Carlos que trocou embreagem mês passado.',
-    createdAt: new Date().toISOString()
-  }
-];
+const INITIAL_LEADS: MarketingLead[] = [];
 
 const STAGES: MarketingLead['stage'][] = [
   'Lead',
@@ -76,10 +42,9 @@ export const Marketing: React.FC<MarketingProps> = ({ session, syncData }) => {
     const loadData = () => {
       const saved = localStorage.getItem(`kaenpro_${tenant}_leads`);
       if (saved) {
-        try { setLeads(JSON.parse(saved)); } catch (e) { setLeads(INITIAL_LEADS); }
+        try { setLeads(JSON.parse(saved)); } catch { setLeads([]); }
       } else {
-        setLeads(INITIAL_LEADS);
-        localStorage.setItem(`kaenpro_${tenant}_leads`, JSON.stringify(INITIAL_LEADS));
+        setLeads([]);
       }
     };
 

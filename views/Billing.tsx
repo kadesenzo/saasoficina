@@ -11,9 +11,11 @@ import {
   Users,
   Calendar,
   X,
-  History
+  History,
+  Printer
 } from 'lucide-react';
 import { ServiceOrder, PaymentStatus, Client, UserSession } from '../types';
+import DocumentPrintHeader from '../components/DocumentPrintHeader';
 
 const Billing: React.FC<{ session?: UserSession; syncData?: (key: string, data: any) => Promise<void> }> = ({ session, syncData }) => {
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
@@ -122,14 +124,26 @@ const Billing: React.FC<{ session?: UserSession; syncData?: (key: string, data: 
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500 pb-20">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="space-y-8 animate-in fade-in duration-500 pb-20 printable-doc">
+      <div className="hidden print:block mb-4">
+        <DocumentPrintHeader title="Relatório de Cobrança" dateLabel={new Date().toLocaleDateString('pt-BR')} />
+      </div>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
         <div>
           <h1 className="text-3xl font-black text-white">Área de Cobrança</h1>
           <p className="text-zinc-500">Gestão de inadimplência e notificações financeiras.</p>
         </div>
-        <div className="bg-[#A32121]/10 px-4 py-2 rounded-xl text-xs font-black text-[#A32121] border border-[#A32121]/20">
-          Relatório de Débitos
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-bold text-white flex items-center gap-2 cursor-pointer"
+          >
+            <Printer size={14} /> Imprimir / PDF
+          </button>
+          <div className="bg-[#A32121]/10 px-4 py-2 rounded-xl text-xs font-black text-[#A32121] border border-[#A32121]/20">
+            Relatório de Débitos
+          </div>
         </div>
       </div>
 
@@ -245,6 +259,9 @@ const Billing: React.FC<{ session?: UserSession; syncData?: (key: string, data: 
           </div>
         </div>
       )}
+      <p className="text-[10px] text-center text-zinc-500 uppercase tracking-wider">
+        Documento interno de controle de recebimentos — sem validade de Nota Fiscal Eletrônica (NF-e / NFS-e).
+      </p>
     </div>
   );
 };
