@@ -40,6 +40,7 @@ import {
   importLegacyKaenBackup,
   isOrgExists,
   isOrgSuspended,
+  isCaktoWebhookSecretConfigured,
   isTokenRevoked,
   listAuditLogs,
   listOrgPayments,
@@ -48,6 +49,7 @@ import {
   listPublicOrganizationsSummary,
   loadSaasDb,
   persistSaasDb,
+  processCaktoWebhookEvent,
   recordAuditLog,
   resetOwnerPassword,
   revokeTokenJti,
@@ -1074,6 +1076,45 @@ app.post("/api/public/appointments/:orgSlug", (req, res) => {
     res.json({ success: true, appointment: saved });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao registrar agendamento." });
+  }
+});
+
+// ============================================================
+// OFFICIAL CAKTO WEBHOOK ENDPOINT (POST /api/webhooks/cakto)
+// Validates top-level `secret` against process.env.CAKTO_WEBHOOK_SECRET
+// Responds fast (<8s) per official Cakto documentation.
+// ============================================================
+app.post("/api/webhooks/cakto", (req, res) => {
+  const configuredSecret = (process.env.CAKTO_WEBHOOK_SECRET || "").trim();
+  if (!isCaktoWebhookSecretConfigured() || !configuredSecret) {
+    return res.status(503).json({
+      error: "Webhook Cakto aguardando configuração de CAKTO_WEBHOOK_SECRET no servidor."
+    });
+  }
+
+  const body = req.body && typeof req.body === "object" ? (req.body as Record<string, any>) : {};
+  const receivedSecret = String(body.secret || req.headers["x-webhook-secret"] || "").trim();
+  if (!receivedSecret) {
+    return res.status(401).json({ error: "Secret do webhook ausente." });
+  }
+
+  const a = crypto.createHash("sha256").update(receivedSecret).digest();
+  const b = crypto.createHash("sha256").update(configuredSecret).digest();
+  if (!crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: "Secret do webhook inválido." });
+  }
+
+  const event = String(body.event || "").trim();
+  if (!event) {
+    return res.status(400).json({ error: "Campo event obrigatório." });
+  }
+
+  try {
+    const result = processCaktoWebhookEvent(event, body.data);
+    return res.status(200).json({ ok: true, ...result });
+  } catch (err: any) {
+    console.error("[Cakto Webhook] Erro ao processar evento:", err);
+    return res.status(500).json({ error: "Erro interno ao processar webhook Cakto." });
   }
 });
 

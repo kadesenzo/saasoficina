@@ -11,7 +11,8 @@ import {
   Lock,
   CreditCard,
   Receipt,
-  Clock
+  Clock,
+  ExternalLink
 } from 'lucide-react';
 import { ActiveOrgSettings, useAuth } from '../src/contexts/AuthContext';
 import { orgApiFetch } from '../src/lib/api';
@@ -396,44 +397,84 @@ const OrgBillingTab: React.FC = () => {
 
   return (
     <div className="space-y-5 pb-12">
-      <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
-        <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-400" />
-        <div>
-          <strong>Integração de pagamento online pendente (Cakto).</strong> Esta área é exclusiva para consulta da sua oficina. Para dúvidas comerciais ou alteração de plano, fale com a equipe AUREVON Technology.
+      {billing.gatewayStatus === 'ACTIVE' ? (
+        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex items-start gap-2.5">
+          <CheckCircle2 size={15} className="shrink-0 mt-0.5 text-emerald-400" />
+          <div>
+            <strong>Pagamento online via Cakto ativo.</strong> Assim que o pagamento for confirmado pela Cakto, a situação da assinatura desta oficina é atualizada automaticamente.
+          </div>
         </div>
-      </div>
+      ) : billing.caktoCheckoutUrl ? (
+        <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-indigo-200 flex items-start gap-2.5">
+          <CreditCard size={15} className="shrink-0 mt-0.5 text-indigo-400" />
+          <div>
+            <strong>Checkout oficial Cakto disponível.</strong> Utilize os botões abaixo para realizar o pagamento identificado para esta oficina. Em caso de dúvidas ou confirmação manual, fale com a equipe AUREVON Technology.
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
+          <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-400" />
+          <div>
+            <strong>Cobrança online indisponível no momento.</strong> Esta área é exclusiva para consulta da sua oficina. Para dúvidas comerciais ou alteração de plano, fale com a equipe AUREVON Technology.
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-2xl bg-zinc-950 border border-white/10 p-5 space-y-2">
-          <div className="flex items-center gap-2 text-zinc-400 text-xs font-bold uppercase">
-            <CreditCard size={15} /> Plano & Mensalidade
+        <div className="rounded-2xl bg-zinc-950 border border-white/10 p-5 flex flex-col justify-between gap-3">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-zinc-400 text-xs font-bold uppercase">
+              <CreditCard size={15} /> Plano & Mensalidade
+            </div>
+            <p className="text-xl font-black text-white">{billing.plan?.name || sub.planCode}</p>
+            <p className="text-sm text-zinc-300 font-mono">
+              {sub.isFounder
+                ? 'Programa Fundadores (12 meses gratuitos)'
+                : `R$ ${Number(sub.monthlyAmount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / mês`}
+            </p>
+            <p className="text-xs text-zinc-500">
+              Status: <span className="text-white font-semibold">{sub.status}</span> • Vigência até{' '}
+              {sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('pt-BR') : '-'}
+            </p>
           </div>
-          <p className="text-xl font-black text-white">{billing.plan?.name || sub.planCode}</p>
-          <p className="text-sm text-zinc-300 font-mono">
-            {sub.isFounder
-              ? 'Programa Fundadores (12 meses gratuitos)'
-              : `R$ ${Number(sub.monthlyAmount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / mês`}
-          </p>
-          <p className="text-xs text-zinc-500">
-            Status: <span className="text-white font-semibold">{sub.status}</span> • Vigência até{' '}
-            {sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString('pt-BR') : '-'}
-          </p>
+          {!sub.isFounder && billing.caktoCheckoutUrl && (
+            <a
+              href={billing.caktoCheckoutUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase tracking-wider transition-colors"
+            >
+              <ExternalLink size={14} /> Assinar / Pagar Mensalidade (Cakto)
+            </a>
+          )}
         </div>
 
-        <div className="rounded-2xl bg-zinc-950 border border-white/10 p-5 space-y-2">
-          <div className="flex items-center gap-2 text-zinc-400 text-xs font-bold uppercase">
-            <Receipt size={15} /> Taxa de Implementação
+        <div className="rounded-2xl bg-zinc-950 border border-white/10 p-5 flex flex-col justify-between gap-3">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-zinc-400 text-xs font-bold uppercase">
+              <Receipt size={15} /> Taxa de Implementação
+            </div>
+            <p className="text-xl font-black text-white font-mono">
+              R$ {Number(fee?.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+            </p>
+            <p className="text-xs text-zinc-300">
+              Status:{' '}
+              <span className="font-bold">
+                {fee?.status === 'PAID' ? 'Paga' : fee?.status === 'WAIVED' ? 'Isenta' : 'Pendente'}
+              </span>
+            </p>
+            {fee?.notes && <p className="text-xs text-zinc-500">{fee.notes}</p>}
           </div>
-          <p className="text-xl font-black text-white font-mono">
-            R$ {Number(fee?.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-          </p>
-          <p className="text-xs text-zinc-300">
-            Status:{' '}
-            <span className="font-bold">
-              {fee?.status === 'PAID' ? 'Paga' : fee?.status === 'WAIVED' ? 'Isenta' : 'Pendente'}
-            </span>
-          </p>
-          {fee?.notes && <p className="text-xs text-zinc-500">{fee.notes}</p>}
+          {fee?.status === 'PENDING' && billing.caktoImplementationCheckoutUrl && (
+            <a
+              href={billing.caktoImplementationCheckoutUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider transition-colors"
+            >
+              <ExternalLink size={14} /> Pagar Taxa de Implementação (Cakto)
+            </a>
+          )}
         </div>
       </div>
 

@@ -96,16 +96,70 @@ const DEFAULT_PLANS: Plan[] = [
   }
 ];
 
+const DEFAULT_CAKTO_CHECKOUT_URL = 'https://pay.cakto.com.br/3bry3kc_1573752?sck=site';
+
 const DEFAULT_COMMERCIAL_CONFIG: CommercialConfig = {
   implementationFeeMin: 250,
   implementationFeeMax: 400,
   defaultImplementationFee: 300,
   foundersLimit: 3,
   foundersFreeMonths: 12,
-  gatewayStatus: 'AWAITING_CAKTO_CONFIG',
-  gatewayNote: 'Aguardando link/documentação oficial da Cakto para ativar checkout e webhooks automáticos.',
+  gatewayStatus: 'CHECKOUT_READY_WEBHOOK_PENDING',
+  caktoSubscriptionCheckoutUrl: DEFAULT_CAKTO_CHECKOUT_URL,
+  caktoImplementationCheckoutUrl: '',
+  gatewayNote: 'Link oficial de checkout Cakto configurado. Para confirmação automática via webhook, configure a URL /api/webhooks/cakto na Cakto e defina CAKTO_WEBHOOK_SECRET no servidor.',
   updatedAt: new Date().toISOString()
 };
+
+function sanitizeHttpsUrl(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'https:') return fallback;
+    return u.toString();
+  } catch {
+    return fallback;
+  }
+}
+
+export function isCaktoWebhookSecretConfigured(): boolean {
+  return Boolean((process.env.CAKTO_WEBHOOK_SECRET || '').trim().length >= 8);
+}
+
+export function buildCaktoCheckoutUrl(
+  baseUrl: string,
+  org: Organization,
+  settings?: OrganizationSettings | null,
+  tag?: 'SUBSCRIPTION' | 'IMPLEMENTATION_FEE'
+): string {
+  if (!baseUrl) return '';
+  try {
+    const u = new URL(baseUrl);
+    if (u.protocol !== 'https:') return '';
+    // Keep sck traceable to the exact organization without losing site origin tag
+    const kindTag = tag === 'IMPLEMENTATION_FEE' ? 'impl' : 'sub';
+    u.searchParams.set('sck', `org_${org.slug}_${kindTag}`);
+    if (settings?.responsibleName || org.displayName) {
+      u.searchParams.set('name', settings?.responsibleName || org.displayName);
+    }
+    if (settings?.email) {
+      u.searchParams.set('email', settings.email);
+    }
+    const digitsPhone = (settings?.whatsapp || settings?.phone || '').replace(/\D/g, '');
+    if (digitsPhone.length >= 10) {
+      u.searchParams.set('phone', digitsPhone.startsWith('55') ? digitsPhone : `55${digitsPhone}`);
+    }
+    const digitsDoc = (settings?.cnpj || org.cnpj || '').replace(/\D/g, '');
+    if (digitsDoc.length === 11 || digitsDoc.length === 14) {
+      u.searchParams.set('document', digitsDoc);
+    }
+    return u.toString();
+  } catch {
+    return '';
+  }
+}
 
 const DEFAULT_ONBOARDING_STEPS: OnboardingChecklist['steps'] = {
   orgCreated: true,
@@ -592,11 +646,31 @@ export function getCommercialConfig(): CommercialConfig {
   if (!db.commercialConfig) {
     db.commercialConfig = { ...DEFAULT_COMMERCIAL_CONFIG };
   }
+  const hasSecret = isCaktoWebhookSecretConfigured();
+  const hasCheckout = Boolean(db.commercialConfig.caktoSubscriptionCheckoutUrl);
+  db.commercialConfig.gatewayStatus =
+    hasSecret && hasCheckout
+      ? 'ACTIVE'
+      : hasCheckout
+      ? 'CHECKOUT_READY_WEBHOOK_PENDING'
+      : 'AWAITING_CAKTO_CONFIG';
   return db.commercialConfig;
 }
 
 export function updateCommercialConfig(
-  patch: Partial<Pick<CommercialConfig, 'implementationFeeMin' | 'implementationFeeMax' | 'defaultImplementationFee' | 'foundersLimit' | 'foundersFreeMonths' | 'gatewayNote'>>,
+  patch: Partial<
+    Pick<
+      CommercialConfig,
+      | 'implementationFeeMin'
+      | 'implementationFeeMax'
+      | 'defaultImplementationFee'
+      | 'foundersLimit'
+      | 'foundersFreeMonths'
+      | 'caktoSubscriptionCheckoutUrl'
+      | 'caktoImplementationCheckoutUrl'
+      | 'gatewayNote'
+    >
+  >,
   actor: { id: string; name: string }
 ): CommercialConfig {
   const db = loadSaasDb();
@@ -617,6 +691,16 @@ export function updateCommercialConfig(
     ? Math.min(36, Math.floor(patch.foundersFreeMonths))
     : current.foundersFreeMonths;
 
+  const subUrl =
+    patch.caktoSubscriptionCheckoutUrl !== undefined
+      ? sanitizeHttpsUrl(patch.caktoSubscriptionCheckoutUrl, current.caktoSubscriptionCheckoutUrl)
+      : current.caktoSubscriptionCheckoutUrl;
+  const implUrl =
+    patch.caktoImplementationCheckoutUrl !== undefined
+      ? sanitizeHttpsUrl(patch.caktoImplementationCheckoutUrl, current.caktoImplementationCheckoutUrl)
+      : current.caktoImplementationCheckoutUrl;
+
+  const hasSecret = isCaktoWebhookSecretConfigured();
   const updated: CommercialConfig = {
     ...current,
     implementationFeeMin: minFee,
@@ -624,6 +708,9 @@ export function updateCommercialConfig(
     defaultImplementationFee: defFee,
     foundersLimit,
     foundersFreeMonths,
+    caktoSubscriptionCheckoutUrl: subUrl,
+    caktoImplementationCheckoutUrl: implUrl,
+    gatewayStatus: hasSecret && subUrl ? 'ACTIVE' : subUrl ? 'CHECKOUT_READY_WEBHOOK_PENDING' : 'AWAITING_CAKTO_CONFIG',
     gatewayNote: typeof patch.gatewayNote === 'string' ? patch.gatewayNote.trim().slice(0, 400) : current.gatewayNote,
     updatedAt: new Date().toISOString()
   };
@@ -1563,18 +1650,259 @@ export function getOrgBillingSummary(orgId: string) {
   const db = loadSaasDb();
   const org = db.organizations[orgId];
   if (!org) throw new Error('Oficina não encontrada.');
+  const settings = db.orgSettings[orgId];
   const subscription = normalizeSubscriptionRecord(db.subscriptions[orgId], org);
   const implementationFee = ensureImplementationFeeRecord(db, org);
   const payments = listOrgPayments(orgId);
   const plan = getPlan(subscription.planCode);
+  const cfg = getCommercialConfig();
   return {
     organizationId: orgId,
     plan,
     subscription,
     implementationFee,
     payments,
-    gatewayStatus: 'AWAITING_CAKTO_CONFIG' as const
+    gatewayStatus: cfg.gatewayStatus,
+    caktoCheckoutUrl: buildCaktoCheckoutUrl(cfg.caktoSubscriptionCheckoutUrl, org, settings, 'SUBSCRIPTION'),
+    caktoImplementationCheckoutUrl: buildCaktoCheckoutUrl(cfg.caktoImplementationCheckoutUrl, org, settings, 'IMPLEMENTATION_FEE')
   };
+}
+
+export interface CaktoWebhookResult {
+  handled: boolean;
+  duplicate?: boolean;
+  unmatched?: boolean;
+  organizationId?: string;
+  event: string;
+  paymentId?: string;
+  detail: string;
+}
+
+function findOrgFromCaktoPayload(db: SaasDatabase, data: Record<string, any>): { org: Organization | null; kind: PaymentKind } {
+  const rawSck = String(data.sck || data.src || data.tracking?.sck || data.metadata?.sck || '').trim();
+  const rawExt = String(data.external_id || data.externalId || data.metadata?.organizationId || '').trim();
+  let kind: PaymentKind = 'SUBSCRIPTION';
+
+  if (rawSck) {
+    if (rawSck.endsWith('_impl')) kind = 'IMPLEMENTATION_FEE';
+    const match = rawSck.match(/^org_([a-z0-9-]+?)(?:_(sub|impl))?$/i);
+    if (match) {
+      const slug = match[1].toLowerCase();
+      const found = Object.values(db.organizations).find((o) => o.slug === slug);
+      if (found) return { org: found, kind };
+    }
+    const directById = db.organizations[rawSck];
+    if (directById) return { org: directById, kind };
+  }
+
+  if (rawExt && db.organizations[rawExt]) {
+    return { org: db.organizations[rawExt], kind };
+  }
+
+  const productName = String(data.product?.name || data.offer?.name || '').toLowerCase();
+  if (productName.includes('implementa') || productName.includes('implanta')) {
+    kind = 'IMPLEMENTATION_FEE';
+  }
+
+  const customerEmail = String(data.customer?.email || '').trim().toLowerCase();
+  if (customerEmail) {
+    const bySettingsEmail = Object.values(db.orgSettings).find((s) => (s.email || '').trim().toLowerCase() === customerEmail);
+    if (bySettingsEmail && db.organizations[bySettingsEmail.organizationId]) {
+      return { org: db.organizations[bySettingsEmail.organizationId], kind };
+    }
+    const byOwnerEmail = Object.values(db.users).find(
+      (u) => u.role === 'Dono' && (u.email || '').trim().toLowerCase() === customerEmail
+    );
+    if (byOwnerEmail && db.organizations[byOwnerEmail.organizationId]) {
+      return { org: db.organizations[byOwnerEmail.organizationId], kind };
+    }
+  }
+
+  const docDigits = String(data.customer?.docNumber || data.customer?.document || '').replace(/\D/g, '');
+  if (docDigits.length === 14) {
+    const byCnpj = Object.values(db.organizations).find((o) => (o.cnpj || '').replace(/\D/g, '') === docDigits);
+    if (byCnpj) return { org: byCnpj, kind };
+  }
+
+  return { org: null, kind };
+}
+
+export function processCaktoWebhookEvent(eventRaw: string, dataRaw: unknown): CaktoWebhookResult {
+  const db = loadSaasDb();
+  const event = String(eventRaw || '').trim().toLowerCase();
+  const data = dataRaw && typeof dataRaw === 'object' ? (dataRaw as Record<string, any>) : {};
+  const externalId = String(data.id || data.refId || data.subscription_id || '').trim();
+  const dedupeKey = externalId ? `cakto:${event}:${externalId}` : '';
+
+  if (dedupeKey && db.processedWebhookEvents[dedupeKey]) {
+    return { handled: true, duplicate: true, event, detail: 'Evento já processado anteriormente (idempotência).' };
+  }
+
+  const { org, kind } = findOrgFromCaktoPayload(db, data);
+  const amount = Number(data.amount ?? data.offer?.price ?? 0) || 0;
+  const paymentMethod = String(data.paymentMethodName || data.paymentMethod || 'Cakto').slice(0, 60);
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
+
+  if (!org) {
+    if (dedupeKey) db.processedWebhookEvents[dedupeKey] = now;
+    recordAuditLog({
+      scope: 'platform',
+      organizationId: null,
+      actorId: 'cakto-webhook',
+      actorName: 'Cakto Webhook',
+      actorRole: 'GATEWAY',
+      action: 'CAKTO_WEBHOOK_UNMATCHED',
+      target: externalId || event,
+      details: `Evento ${event} (R$ ${amount.toFixed(2)}) sem oficina correspondente (email=${data.customer?.email || '-'}, sck=${data.sck || data.src || '-'}).`
+    });
+    return { handled: false, unmatched: true, event, detail: 'Oficina não localizada para este evento; registrado para auditoria.' };
+  }
+
+  const sub = normalizeSubscriptionRecord(db.subscriptions[org.id], org);
+  const existingPay = externalId
+    ? db.payments.find((p) => p.organizationId === org.id && p.externalId === externalId)
+    : undefined;
+
+  const upsertPayment = (status: BillingPaymentStatus, description: string): BillingPayment => {
+    if (existingPay) {
+      existingPay.status = status;
+      existingPay.amount = amount > 0 ? amount : existingPay.amount;
+      existingPay.provider = 'cakto';
+      existingPay.paymentMethod = paymentMethod;
+      if (status === 'APPROVED') existingPay.paidAt = data.paidAt || now;
+      existingPay.updatedAt = now;
+      return existingPay;
+    }
+    const created: BillingPayment = {
+      id: `pay-ck-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+      organizationId: org.id,
+      kind,
+      description,
+      amount: amount > 0 ? amount : kind === 'IMPLEMENTATION_FEE' ? ensureImplementationFeeRecord(db, org).amount : sub.monthlyAmount,
+      status,
+      provider: 'cakto',
+      paymentMethod,
+      externalId: externalId || undefined,
+      dueDate: data.dueDate || null,
+      paidAt: status === 'APPROVED' ? data.paidAt || now : null,
+      notes: `Cakto evento: ${event}${data.product?.name ? ` • ${data.product.name}` : ''}`.slice(0, 400),
+      createdAt: now,
+      updatedAt: now
+    };
+    db.payments.unshift(created);
+    return created;
+  };
+
+  let paymentId: string | undefined;
+  let detail = `Evento ${event} aplicado à oficina ${org.displayName}.`;
+
+  switch (event) {
+    case 'purchase_approved':
+    case 'subscription_renewed': {
+      const p = upsertPayment(
+        'APPROVED',
+        kind === 'IMPLEMENTATION_FEE'
+          ? 'Taxa de implementação (Cakto)'
+          : event === 'subscription_renewed'
+          ? 'Renovação mensal AUREVON Auto (Cakto)'
+          : 'Assinatura AUREVON Auto (Cakto)'
+      );
+      paymentId = p.id;
+      if (kind === 'IMPLEMENTATION_FEE') {
+        const fee = ensureImplementationFeeRecord(db, org);
+        fee.status = 'PAID';
+        fee.amount = p.amount;
+        fee.paidAt = p.paidAt;
+        fee.paymentMethod = paymentMethod;
+        fee.externalReference = externalId || fee.externalReference;
+        fee.updatedAt = now;
+        const ob = db.onboarding[org.id];
+        if (ob) {
+          ob.steps.implementationFeeRecorded = true;
+          ob.progressPercent = calcProgress(ob.steps);
+          ob.updatedAt = now;
+        }
+      } else {
+        sub.status = 'ACTIVE';
+        sub.provider = 'cakto';
+        if (externalId) sub.externalSubscriptionId = sub.externalSubscriptionId || externalId;
+        if (amount > 0 && !sub.isFounder) sub.monthlyAmount = amount;
+        const base = sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) > nowDate ? new Date(sub.currentPeriodEnd) : nowDate;
+        sub.currentPeriodStart = now;
+        sub.currentPeriodEnd = addMonthsIso(base, 1);
+        sub.updatedAt = now;
+        db.subscriptions[org.id] = sub;
+        if (org.status === 'TRIAL' || org.status === 'PAST_DUE' || org.status === 'DRAFT') {
+          org.status = 'ACTIVE';
+          org.updatedAt = now;
+        }
+      }
+      break;
+    }
+    case 'subscription_created': {
+      sub.provider = 'cakto';
+      if (externalId) sub.externalSubscriptionId = externalId;
+      sub.updatedAt = now;
+      db.subscriptions[org.id] = sub;
+      break;
+    }
+    case 'pix_gerado':
+    case 'boleto_gerado':
+    case 'picpay_gerado':
+    case 'openfinance_nubank_gerado': {
+      const p = upsertPayment('PENDING', `Aguardando pagamento (${event.replace('_gerado', '').toUpperCase()}) — Cakto`);
+      paymentId = p.id;
+      break;
+    }
+    case 'purchase_refused': {
+      const p = upsertPayment('REFUSED', 'Pagamento recusado (Cakto)');
+      paymentId = p.id;
+      break;
+    }
+    case 'subscription_late': {
+      sub.status = 'PAST_DUE';
+      sub.provider = 'cakto';
+      sub.updatedAt = now;
+      db.subscriptions[org.id] = sub;
+      if (org.status === 'ACTIVE') {
+        org.status = 'PAST_DUE';
+        org.updatedAt = now;
+      }
+      const p = upsertPayment('OVERDUE', 'Assinatura em atraso (Cakto)');
+      paymentId = p.id;
+      break;
+    }
+    case 'subscription_canceled':
+    case 'refund':
+    case 'chargeback': {
+      if (kind !== 'IMPLEMENTATION_FEE') {
+        sub.status = 'CANCELLED';
+        sub.provider = 'cakto';
+        sub.updatedAt = now;
+        db.subscriptions[org.id] = sub;
+      }
+      const p = upsertPayment('CANCELLED', `Cakto: ${event}`);
+      paymentId = p.id;
+      break;
+    }
+    default: {
+      detail = `Evento ${event} registrado sem alteração de status.`;
+    }
+  }
+
+  if (dedupeKey) db.processedWebhookEvents[dedupeKey] = now;
+  recordAuditLog({
+    scope: 'platform',
+    organizationId: org.id,
+    actorId: 'cakto-webhook',
+    actorName: 'Cakto Webhook',
+    actorRole: 'GATEWAY',
+    action: `CAKTO_${event.toUpperCase()}`,
+    target: `${org.displayName} (${externalId || '-'})`,
+    details: `R$ ${amount.toFixed(2)} | ${paymentMethod} | ${detail}`
+  });
+  return { handled: true, organizationId: org.id, event, paymentId, detail };
 }
 
 // ============================================================

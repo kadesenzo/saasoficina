@@ -18,7 +18,9 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
-  Receipt
+  Receipt,
+  Copy,
+  ExternalLink
 } from 'lucide-react';
 import { platformApiFetch } from '../src/lib/api';
 import { readValidatedImageFile } from '../src/utils/imageUpload';
@@ -232,15 +234,48 @@ interface OrgCommercialDrawerProps {
   orgRow: DrawerOrgRow;
   plans: DrawerPlan[];
   initialTab?: 'dados' | 'brand' | 'commercial' | 'onboarding' | 'access';
+  caktoSubscriptionCheckoutUrl?: string;
+  caktoImplementationCheckoutUrl?: string;
+  gatewayStatus?: 'AWAITING_CAKTO_CONFIG' | 'CHECKOUT_READY_WEBHOOK_PENDING' | 'ACTIVE';
   onClose: () => void;
   onRefresh: () => Promise<void>;
   onFeedback: (type: 'ok' | 'err', text: string) => void;
+}
+
+function buildPrefilledCaktoUrl(
+  baseUrl: string | undefined,
+  orgRow: DrawerOrgRow,
+  tag: 'sub' | 'impl'
+): string {
+  if (!baseUrl) return '';
+  try {
+    const u = new URL(baseUrl);
+    if (u.protocol !== 'https:') return '';
+    u.searchParams.set('sck', `org_${orgRow.organization.slug}_${tag}`);
+    const name = orgRow.settings?.responsibleName || orgRow.organization.displayName;
+    if (name) u.searchParams.set('name', name);
+    if (orgRow.settings?.email) u.searchParams.set('email', orgRow.settings.email);
+    const digitsPhone = (orgRow.settings?.whatsapp || orgRow.settings?.phone || '').replace(/\D/g, '');
+    if (digitsPhone.length >= 10) {
+      u.searchParams.set('phone', digitsPhone.startsWith('55') ? digitsPhone : `55${digitsPhone}`);
+    }
+    const digitsDoc = (orgRow.settings?.cnpj || orgRow.organization.cnpj || '').replace(/\D/g, '');
+    if (digitsDoc.length === 11 || digitsDoc.length === 14) {
+      u.searchParams.set('document', digitsDoc);
+    }
+    return u.toString();
+  } catch {
+    return '';
+  }
 }
 
 export const OrgCommercialDrawer: React.FC<OrgCommercialDrawerProps> = ({
   orgRow,
   plans,
   initialTab = 'dados',
+  caktoSubscriptionCheckoutUrl,
+  caktoImplementationCheckoutUrl,
+  gatewayStatus,
   onClose,
   onRefresh,
   onFeedback
@@ -248,6 +283,7 @@ export const OrgCommercialDrawer: React.FC<OrgCommercialDrawerProps> = ({
   const orgId = orgRow.organization.id;
   const [tab, setTab] = useState<'dados' | 'brand' | 'commercial' | 'onboarding' | 'access'>(initialTab);
   const [saving, setSaving] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Settings form (dados + brand)
   const [settingsForm, setSettingsForm] = useState({
@@ -1130,16 +1166,98 @@ export const OrgCommercialDrawer: React.FC<OrgCommercialDrawerProps> = ({
           {/* TAB 3: COMERCIAL, ASSINATURA, IMPLEMENTAÇÃO & PAGAMENTOS */}
           {tab === 'commercial' && (
             <div className="space-y-5">
-              {/* Cakto Pending Notice */}
-              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2.5">
-                <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-400" />
-                <div>
-                  <p className="font-bold">Integração Cakto aguardando link/documentação oficial</p>
-                  <p className="text-amber-200/80 mt-0.5">
-                    Cobranças, taxa de implementação e histórico de pagamentos já estão estruturados por oficina. Assim que os dados oficiais da Cakto forem enviados, a confirmação automática via webhook será ativada.
-                  </p>
-                </div>
-              </div>
+              {/* Cakto Checkout Links for this Workshop */}
+              {(() => {
+                const subUrl = buildPrefilledCaktoUrl(caktoSubscriptionCheckoutUrl, orgRow, 'sub');
+                const implUrl = buildPrefilledCaktoUrl(caktoImplementationCheckoutUrl, orgRow, 'impl');
+                const copyLink = (key: string, url: string) => {
+                  navigator.clipboard?.writeText(url).then(() => {
+                    setCopiedKey(key);
+                    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2500);
+                  });
+                };
+                if (!subUrl && !implUrl) {
+                  return (
+                    <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2.5">
+                      <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-400" />
+                      <div>
+                        <p className="font-bold">Link de checkout Cakto não configurado</p>
+                        <p className="text-amber-200/80 mt-0.5">
+                          Configure o link oficial em Planos &amp; Assinaturas &gt; Parâmetros Comerciais Globais para gerar links identificados por oficina.
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+                const isActive = gatewayStatus === 'ACTIVE';
+                return (
+                  <div
+                    className={`p-3.5 rounded-xl border text-[11px] space-y-2.5 ${
+                      isActive
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-100'
+                        : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-100'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      {isActive ? (
+                        <CheckCircle2 size={15} className="shrink-0 mt-0.5 text-emerald-400" />
+                      ) : (
+                        <CreditCard size={15} className="shrink-0 mt-0.5 text-indigo-400" />
+                      )}
+                      <div>
+                        <p className="font-bold">
+                          {isActive
+                            ? 'Cakto ativa — Checkout identificado & Webhook conectado'
+                            : 'Checkout Cakto pronto para esta oficina (Webhook aguardando CAKTO_WEBHOOK_SECRET)'}
+                        </p>
+                        <p className="opacity-80 mt-0.5">
+                          Links pré-preenchidos com <code className="font-mono">sck=org_{orgRow.organization.slug}_sub</code> e dados cadastrais para conciliação automática.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {subUrl && (
+                        <>
+                          <a
+                            href={subUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold flex items-center gap-1.5"
+                          >
+                            <ExternalLink size={12} /> Abrir Checkout Assinatura
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => copyLink('sub', subUrl)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Copy size={12} /> {copiedKey === 'sub' ? 'Link Copiado!' : 'Copiar Link Assinatura'}
+                          </button>
+                        </>
+                      )}
+                      {implUrl && (
+                        <>
+                          <a
+                            href={implUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex items-center gap-1.5"
+                          >
+                            <ExternalLink size={12} /> Checkout Implementação
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => copyLink('impl', implUrl)}
+                            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Copy size={12} /> {copiedKey === 'impl' ? 'Link Copiado!' : 'Copiar Link Impl.'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Org operational status */}
               <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">

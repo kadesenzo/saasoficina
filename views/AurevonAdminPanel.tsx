@@ -27,7 +27,9 @@ import {
   FileText,
   Pencil,
   Save,
-  Sliders
+  Sliders,
+  Copy,
+  ExternalLink
 } from 'lucide-react';
 import { platformApiFetch } from '../src/lib/api';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -54,7 +56,9 @@ interface CommercialConfig {
   defaultImplementationFee: number;
   foundersLimit: number;
   foundersFreeMonths: number;
-  gatewayStatus: 'AWAITING_CAKTO_CONFIG' | 'ACTIVE';
+  gatewayStatus: 'AWAITING_CAKTO_CONFIG' | 'CHECKOUT_READY_WEBHOOK_PENDING' | 'ACTIVE';
+  caktoSubscriptionCheckoutUrl: string;
+  caktoImplementationCheckoutUrl: string;
   gatewayNote: string;
   updatedAt: string;
 }
@@ -152,10 +156,13 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
     defaultImplementationFee: 300,
     foundersLimit: 3,
     foundersFreeMonths: 12,
-    gatewayStatus: 'AWAITING_CAKTO_CONFIG',
+    gatewayStatus: 'CHECKOUT_READY_WEBHOOK_PENDING',
+    caktoSubscriptionCheckoutUrl: 'https://pay.cakto.com.br/3bry3kc_1573752?sck=site',
+    caktoImplementationCheckoutUrl: '',
     gatewayNote: '',
     updatedAt: ''
   });
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
   const [savingPlan, setSavingPlan] = useState(false);
@@ -269,6 +276,8 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
           defaultImplementationFee: Number(commercialConfig.defaultImplementationFee),
           foundersLimit: Number(commercialConfig.foundersLimit),
           foundersFreeMonths: Number(commercialConfig.foundersFreeMonths),
+          caktoSubscriptionCheckoutUrl: commercialConfig.caktoSubscriptionCheckoutUrl,
+          caktoImplementationCheckoutUrl: commercialConfig.caktoImplementationCheckoutUrl,
           gatewayNote: commercialConfig.gatewayNote
         })
       });
@@ -907,12 +916,28 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
                 Controle comercial, MRR, taxa de implementação separada e programa exclusivo de 3 oficinas fundadoras.
               </p>
             </div>
-            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
-              <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-400" />
-              <div>
-                <strong>Integração Cakto aguardando link/documentação oficial.</strong> Os registros comerciais, taxas de implementação (R$ 250–400) e histórico de pagamentos já estão ativos por oficina. Assim que os dados oficiais forem fornecidos, o checkout e os webhooks automáticos serão conectados.
+            {commercialConfig.gatewayStatus === 'ACTIVE' ? (
+              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex items-start gap-2.5">
+                <CheckCircle2 size={16} className="shrink-0 mt-0.5 text-emerald-400" />
+                <div>
+                  <strong>Cakto conectada (Checkout + Webhook ativos).</strong> As oficinas já podem pagar pelo link oficial com identificação automática (<code className="font-mono text-emerald-300">sck</code>) e o servidor atualiza assinaturas e pagamentos automaticamente via webhook.
+                </div>
               </div>
-            </div>
+            ) : commercialConfig.gatewayStatus === 'CHECKOUT_READY_WEBHOOK_PENDING' ? (
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
+                <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-400" />
+                <div>
+                  <strong>Checkout Cakto configurado.</strong> Para ativar a confirmação automática, cadastre a URL de webhook abaixo na Cakto e defina a variável de servidor <code className="font-mono text-amber-300">CAKTO_WEBHOOK_SECRET</code> em <strong>Settings &gt; Secrets</strong>.
+                </div>
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
+                <AlertCircle size={16} className="shrink-0 mt-0.5 text-amber-400" />
+                <div>
+                  <strong>Configure o link oficial de checkout Cakto</strong> em Parâmetros Comerciais Globais abaixo para liberar cobranças online por oficina.
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {plans.map((plan) => (
@@ -1044,6 +1069,127 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
                     onChange={(e) => setCommercialConfig((c) => ({ ...c, foundersFreeMonths: Number(e.target.value) }))}
                     className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono"
                   />
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-800 space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <CreditCard size={14} className="text-indigo-400" />
+                    Integração Cakto (Checkout & Webhook)
+                  </h3>
+                  <span
+                    className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                      commercialConfig.gatewayStatus === 'ACTIVE'
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : commercialConfig.gatewayStatus === 'CHECKOUT_READY_WEBHOOK_PENDING'
+                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                        : 'bg-slate-500/15 text-slate-300 border-slate-500/30'
+                    }`}
+                  >
+                    {commercialConfig.gatewayStatus === 'ACTIVE'
+                      ? 'Webhook ativo'
+                      : commercialConfig.gatewayStatus === 'CHECKOUT_READY_WEBHOOK_PENDING'
+                      ? 'Aguardando CAKTO_WEBHOOK_SECRET no servidor'
+                      : 'Aguardando link de checkout'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                      Link Checkout Assinatura (Cakto)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        placeholder="https://pay.cakto.com.br/..."
+                        value={commercialConfig.caktoSubscriptionCheckoutUrl}
+                        onChange={(e) =>
+                          setCommercialConfig((c) => ({ ...c, caktoSubscriptionCheckoutUrl: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono text-[11px]"
+                      />
+                      {commercialConfig.caktoSubscriptionCheckoutUrl && (
+                        <a
+                          href={commercialConfig.caktoSubscriptionCheckoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Abrir checkout Cakto"
+                          className="px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
+                        >
+                          <ExternalLink size={13} />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                      Link Checkout Implementação (Cakto — opcional)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        placeholder="https://pay.cakto.com.br/..."
+                        value={commercialConfig.caktoImplementationCheckoutUrl}
+                        onChange={(e) =>
+                          setCommercialConfig((c) => ({ ...c, caktoImplementationCheckoutUrl: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white font-mono text-[11px]"
+                      />
+                      {commercialConfig.caktoImplementationCheckoutUrl && (
+                        <a
+                          href={commercialConfig.caktoImplementationCheckoutUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Abrir checkout de implementação Cakto"
+                          className="px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
+                        >
+                          <ExternalLink size={13} />
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                  <label className="block text-[10px] font-bold uppercase text-slate-400">
+                    URL do Webhook Cakto (cadastrar em Integrações &gt; Webhooks)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      readOnly
+                      value={
+                        typeof window !== 'undefined'
+                          ? `${window.location.origin}/api/webhooks/cakto`
+                          : '/api/webhooks/cakto'
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-black border border-slate-800 text-indigo-300 font-mono text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = `${window.location.origin}/api/webhooks/cakto`;
+                        navigator.clipboard?.writeText(url).then(() => {
+                          setCopiedWebhook(true);
+                          setTimeout(() => setCopiedWebhook(false), 2500);
+                        });
+                      }}
+                      className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <Copy size={12} />
+                      {copiedWebhook ? 'Copiado!' : 'Copiar'}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    Eventos recomendados na Cakto:{' '}
+                    <code className="font-mono text-slate-300">
+                      purchase_approved, purchase_refused, pix_gerado, boleto_gerado, refund, chargeback, subscription_created, subscription_renewed, subscription_canceled, subscription_late
+                    </code>
+                    . O segredo do webhook deve ser configurado apenas no servidor como{' '}
+                    <code className="font-mono text-amber-300">CAKTO_WEBHOOK_SECRET</code>.
+                  </p>
                 </div>
               </div>
             </form>
@@ -1259,6 +1405,9 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
           orgRow={selectedOrg}
           plans={plans}
           initialTab={detailTab}
+          caktoSubscriptionCheckoutUrl={commercialConfig.caktoSubscriptionCheckoutUrl}
+          caktoImplementationCheckoutUrl={commercialConfig.caktoImplementationCheckoutUrl}
+          gatewayStatus={commercialConfig.gatewayStatus}
           onClose={() => setSelectedOrgId(null)}
           onRefresh={async () => {
             await loadConsoleData();

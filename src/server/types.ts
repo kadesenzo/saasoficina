@@ -341,7 +341,9 @@ export interface CommercialConfig {
   defaultImplementationFee: number;
   foundersLimit: number;
   foundersFreeMonths: number;
-  gatewayStatus: 'AWAITING_CAKTO_CONFIG' | 'ACTIVE';
+  gatewayStatus: 'AWAITING_CAKTO_CONFIG' | 'CHECKOUT_READY_WEBHOOK_PENDING' | 'ACTIVE';
+  caktoSubscriptionCheckoutUrl: string;
+  caktoImplementationCheckoutUrl: string;
   gatewayNote: string;
   updatedAt: string;
 }

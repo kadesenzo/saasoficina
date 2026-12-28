@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "createdAt": "2026-12-28T05:13:52.596Z",
-  "updatedAt": "2026-12-28T20:38:32.043Z",
+  "updatedAt": "2026-12-28T21:20:57.772Z",
   "platformAdmins": [
     {
       "id": "plat-direct-af5e470f7a",
@@ -154,6 +154,18 @@
       "isFoundersProgram": false
     }
   ],
+  "commercialConfig": {
+    "implementationFeeMin": 250,
+    "implementationFeeMax": 400,
+    "defaultImplementationFee": 300,
+    "foundersLimit": 3,
+    "foundersFreeMonths": 12,
+    "gatewayStatus": "CHECKOUT_READY_WEBHOOK_PENDING",
+    "caktoSubscriptionCheckoutUrl": "https://pay.cakto.com.br/3bry3kc_1573752?sck=site",
+    "caktoImplementationCheckoutUrl": "",
+    "gatewayNote": "Link oficial de checkout Cakto configurado. Para confirmação automática via webhook, configure a URL /api/webhooks/cakto na Cakto e defina CAKTO_WEBHOOK_SECRET no servidor.",
+    "updatedAt": "2026-12-28T21:20:17.856Z"
+  },
   "organizations": {
     "org-oficina-principal": {
       "id": "org-oficina-principal",
@@ -5804,6 +5816,42 @@
     }
   },
   "auditLogs": [
+    {
+      "id": "aud-1798492857772-f5dd0f",
+      "timestamp": "2026-12-28T21:20:57.772Z",
+      "scope": "platform",
+      "organizationId": null,
+      "actorId": "plat-direct-af5e470f7a",
+      "actorName": "admin@aurevon.tech",
+      "actorRole": "PLATFORM_ADMIN",
+      "action": "PLATFORM_DIRECT_SESSION",
+      "target": "admin@aurevon.tech",
+      "details": "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    },
+    {
+      "id": "aud-1798492844867-5e703d",
+      "timestamp": "2026-12-28T21:20:44.867Z",
+      "scope": "organization",
+      "organizationId": "org-oficina-principal",
+      "actorId": "usr-direct-2cdb606b23",
+      "actorName": "Administrador",
+      "actorRole": "Dono",
+      "action": "DIRECT_ACCESS_SESSION",
+      "target": "admin",
+      "details": "Sessão de oficina iniciada em modo temporário sem senha."
+    },
+    {
+      "id": "aud-1798492844855-5ce3dd",
+      "timestamp": "2026-12-28T21:20:44.855Z",
+      "scope": "organization",
+      "organizationId": "org-oficina-principal",
+      "actorId": "usr-direct-2cdb606b23",
+      "actorName": "Administrador",
+      "actorRole": "Dono",
+      "action": "DIRECT_ACCESS_SESSION",
+      "target": "admin",
+      "details": "Sessão de oficina iniciada em modo temporário sem senha."
+    },
     {
       "id": "aud-1798490311611-457992",
       "timestamp": "2026-12-28T20:38:31.611Z",
