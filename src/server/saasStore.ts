@@ -482,22 +482,7 @@ function hydrateNormalizedDb(parsed: Partial<SaasDatabase>): SaasDatabase {
   return next;
 }
 
-export function loadSaasDb(): SaasDatabase {
-  if (dbCache) return dbCache;
-  try {
-    if (fs.existsSync(SAAS_DB_FILE)) {
-      const raw = fs.readFileSync(SAAS_DB_FILE, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<SaasDatabase>;
-      dbCache = hydrateNormalizedDb(parsed);
-      return dbCache;
-    }
-  } catch (err) {
-    console.error('[AUREVON Store] Erro ao carregar aurevon_saas_db.json; iniciando base limpa:', err);
-  }
-  dbCache = createEmptyDb();
-  persistSaasDb();
-  return dbCache;
-}
+export function loadSaasDb(): SaasDatabase {  if (dbCache) return dbCache;  const bundledSeedFile = IS_VERCEL ? path.resolve(process.cwd(), 'aurevon_saas_db.json') : null;  try {    if (fs.existsSync(SAAS_DB_FILE)) {      const raw = fs.readFileSync(SAAS_DB_FILE, 'utf8');      const parsed = JSON.parse(raw) as Partial<SaasDatabase>;      dbCache = hydrateNormalizedDb(parsed);      return dbCache;    }  } catch (err) {    console.error('[AUREVON Store] Erro ao carregar aurevon_saas_db.json; iniciando base limpa:', err);  }  // Vercel's /tmp storage starts empty for a new function instance. Use the  // bundled project snapshot as a one-time seed before falling back to empty.  try {    if (bundledSeedFile && fs.existsSync(bundledSeedFile)) {      const raw = fs.readFileSync(bundledSeedFile, 'utf8');      dbCache = hydrateNormalizedDb(JSON.parse(raw) as Partial<SaasDatabase>);      persistSaasDb();      return dbCache;    }  } catch (err) {    console.error('[AUREVON Store] Erro ao carregar a semente incluída no deploy:', err);  }  dbCache = createEmptyDb();  persistSaasDb();  return dbCache;}
 
 export async function hydrateSaasDbFromSupabase(): Promise<SupabaseSyncStatus> {
   // Always ensure local cache is loaded first so we can safely seed Supabase if empty
@@ -510,14 +495,7 @@ export async function hydrateSaasDbFromSupabase(): Promise<SupabaseSyncStatus> {
     console.warn('[AUREVON Store] Supabase configurado mas indisponível na inicialização:', remote.error);
     return getSupabaseStatus();
   }
-  if (remote.found && remote.payload) {
-    dbCache = hydrateNormalizedDb(remote.payload);
-    // Keep local cache file updated as fallback mirror
-    const tmpFile = `${SAAS_DB_FILE}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(dbCache, null, 2), 'utf8');
-    fs.renameSync(tmpFile, SAAS_DB_FILE);
-    console.log('[AUREVON Store] Dados hidratados do Supabase com sucesso.');
-  } else {
+  if (remote.found && remote.payload) {    const remoteHasOrganizations = Object.keys(remote.payload.organizations || {}).length > 0;    const localHasOrganizations = Object.keys(localDb.organizations || {}).length > 0;    if (!remoteHasOrganizations && localHasOrganizations) {      // An empty row can be left behind by a cold start before the bundled      // snapshot was included. Restore that seed once; never replace a remote      // state that already contains organizations.      const ok = await syncSaasDbNow(localDb);      if (ok) {        console.log('[AUREVON Store] Estado SaaS inicial restaurado no Supabase.');      }    } else {      dbCache = hydrateNormalizedDb(remote.payload);      // Keep local cache file updated as fallback mirror      const tmpFile = `${SAAS_DB_FILE}.tmp`;      fs.writeFileSync(tmpFile, JSON.stringify(dbCache, null, 2), 'utf8');      fs.renameSync(tmpFile, SAAS_DB_FILE);      console.log('[AUREVON Store] Dados hidratados do Supabase com sucesso.');    }  } else {
     // Seed empty Supabase database with current local state (non-destructive)
     const ok = await syncSaasDbNow(localDb);
     if (ok) {
