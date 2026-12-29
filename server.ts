@@ -32,11 +32,13 @@ import {
   getOrganizationById,
   getOrganizationSettings,
   getOrgUserById,
+  getPlatformAdminAccountInfo,
   getPlatformOverview,
   getPublicOrgAppointmentsBucket,
   grantSupportAccess,
   hasPlatformAdminAccountInDb,
   hasPlatformAdminSetup,
+  upsertPlatformAdminAccount,
   importLegacyKaenBackup,
   isOrgExists,
   isOrgSuspended,
@@ -1124,6 +1126,54 @@ app.post("/api/webhooks/cakto", (req, res) => {
 // ============================================================
 app.get("/api/platform/overview", authMw.requirePlatformAdmin, (_req, res) => {
   res.json(getPlatformOverview());
+});
+
+app.get("/api/platform/admin-account", authMw.requirePlatformAdmin, (_req, res) => {
+  res.json({
+    ...getPlatformAdminAccountInfo(),
+    passwordlessMode: PASSWORDLESS_MODE
+  });
+});
+
+app.post("/api/platform/admin-account", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+  try {
+    const { name, email, password } = req.body || {};
+    const admin = upsertPlatformAdminAccount(
+      {
+        name: String(name || ""),
+        email: String(email || ""),
+        password: String(password || "")
+      },
+      { id: req.auth!.userId, name: req.auth!.username }
+    );
+    const { token, payload } = issueSessionToken({
+      scope: "platform",
+      userId: admin.id,
+      username: admin.email,
+      displayName: admin.name,
+      role: "PLATFORM_ADMIN",
+      organizationId: null,
+      orgSlug: null,
+      mustResetPassword: false
+    });
+    setSessionCookie(req, res, token, "platform");
+    res.json({
+      success: true,
+      token,
+      account: getPlatformAdminAccountInfo(),
+      passwordlessMode: PASSWORDLESS_MODE,
+      session: {
+        scope: payload.scope,
+        userId: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: payload.role,
+        mustResetPassword: false
+      }
+    });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || "Erro ao salvar credenciais do administrador." });
+  }
 });
 
 app.get("/api/platform/plans", authMw.requirePlatformAdmin, (_req, res) => {

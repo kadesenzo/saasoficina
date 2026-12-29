@@ -16,6 +16,7 @@ import {
   createOSTimelineEvent, appendAuditLog
 } from '../src/utils/workshopHelpers';
 import { useAuth } from '../src/contexts/AuthContext';
+import { orgApiFetch } from '../src/lib/api';
 
 const NewServiceOrder: React.FC<{ session?: UserSession; syncData?: (key: string, data: any) => Promise<void> }> = ({ session, syncData }) => {
   const navigate = useNavigate();
@@ -80,7 +81,7 @@ const NewServiceOrder: React.FC<{ session?: UserSession; syncData?: (key: string
   }, [tenant]);
 
   const mechanicPool = useMemo(() => {
-    const names = new Set<string>(['Eduardo', 'Thiago']);
+    const names = new Set<string>();
     employees
       .filter(e => e.status === 'Ativo' && (e.role.includes('Mec') || e.role.includes('Téc')))
       .forEach(e => names.add(e.name));
@@ -128,7 +129,16 @@ const NewServiceOrder: React.FC<{ session?: UserSession; syncData?: (key: string
           ? selectedVehicle.km.toString()
           : '0';
 
-      const osNumber = `${Math.floor(100000 + Math.random() * 899999)}`;
+      let osNumber = `${(settings?.osPrefix || 'OS').toUpperCase()}-${Math.floor(100000 + Math.random() * 899999)}`;
+      try {
+        const allocated = await orgApiFetch<{ formatted?: string }>('/api/org/documents/next-number', {
+          method: 'POST',
+          body: JSON.stringify({ docType: 'os' })
+        });
+        if (allocated?.formatted) osNumber = allocated.formatted;
+      } catch {
+        // Fallback keeps OS creation operational using the workshop prefix
+      }
       const isApproved = [OSStatus.EM_SERVICO, OSStatus.FINALIZACAO, OSStatus.PRONTO, OSStatus.ENTREGUE, OSStatus.FINALIZADO].includes(targetStatus);
 
       const os: ServiceOrder = {
@@ -271,7 +281,8 @@ const NewServiceOrder: React.FC<{ session?: UserSession; syncData?: (key: string
         height: clone.offsetHeight
       });
       const link = document.createElement('a');
-      link.download = `MM_CAR_OS_${finalOs.osNumber}.png`;
+      const safeFileBrand = (organization?.slug || settings?.osPrefix || 'oficina').toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+      link.download = `${safeFileBrand}_OS_${finalOs.osNumber}.png`;
       link.href = canvas.toDataURL('image/png', 1.0);
       link.click();
     } catch {

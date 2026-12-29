@@ -17,6 +17,7 @@ import {
   createOSTimelineEvent, appendAuditLog, loadOrInitBoxes,
   isOrderStalled, getVehicleStalledHours
 } from '../src/utils/workshopHelpers';
+import { useAuth } from '../src/contexts/AuthContext';
 
 const ALL_STATUSES: OSStatus[] = [
   OSStatus.AGUARDANDO_DIAGNOSTICO,
@@ -32,6 +33,7 @@ const ALL_STATUSES: OSStatus[] = [
 
 const ServiceOrders: React.FC<{ role?: string; session?: UserSession; syncData?: (key: string, data: any) => Promise<void> }> = ({ role = 'Dono', session, syncData }) => {
   const navigate = useNavigate();
+  const { organization, settings } = useAuth();
   const tenant = session?.username || '';
   const activeUser = session?.activeUser || session?.username || 'Operador';
 
@@ -262,7 +264,8 @@ const ServiceOrders: React.FC<{ role?: string; session?: UserSession; syncData?:
         height: clone.offsetHeight
       });
       const link = document.createElement('a');
-      link.download = `MM_CAR_OS_${selectedOrder.osNumber}.png`;
+      const safeFileBrand = (organization?.slug || settings?.osPrefix || 'oficina').toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
+      link.download = `${safeFileBrand}_OS_${selectedOrder.osNumber}.png`;
       link.href = canvas.toDataURL('image/png', 1.0);
       link.click();
     } catch (err) {
@@ -274,7 +277,7 @@ const ServiceOrders: React.FC<{ role?: string; session?: UserSession; syncData?:
   };
 
   const mechanicPool = useMemo(() => {
-    const names = new Set<string>(['Eduardo', 'Thiago']);
+    const names = new Set<string>();
     employees.filter(e => e.status === 'Ativo' && (e.role.includes('Mec') || e.role.includes('Téc'))).forEach(e => names.add(e.name));
     return Array.from(names);
   }, [employees]);

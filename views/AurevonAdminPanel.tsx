@@ -31,7 +31,7 @@ import {
   Copy,
   ExternalLink
 } from 'lucide-react';
-import { platformApiFetch } from '../src/lib/api';
+import { platformApiFetch, setPlatformAuthToken } from '../src/lib/api';
 import { useAuth } from '../src/contexts/AuthContext';
 import PlatformLayout from '../components/PlatformLayout';
 import OrgCreateModal from '../components/OrgCreateModal';
@@ -117,6 +117,7 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
     setupPlatformAdmin,
     loginPlatformAdmin,
     logoutPlatform,
+    refreshPlatformSession,
     refreshPublicStatus
   } = useAuth();
 
@@ -178,6 +179,19 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
   } | null>(null);
   const [runningIso, setRunningIso] = useState(false);
 
+  // Master platform admin credentials (configured securely in-app)
+  const [adminAccountInfo, setAdminAccountInfo] = useState<{
+    hasRealPassword: boolean;
+    email: string;
+    name: string;
+    updatedAt: string | null;
+  }>({ hasRealPassword: false, email: '', name: 'AUREVON Technology', updatedAt: null });
+  const [adminCredName, setAdminCredName] = useState('');
+  const [adminCredEmail, setAdminCredEmail] = useState('');
+  const [adminCredPassword, setAdminCredPassword] = useState('');
+  const [adminCredConfirm, setAdminCredConfirm] = useState('');
+  const [savingAdminCreds, setSavingAdminCreds] = useState(false);
+
   // Onboarding wizard modal & drawer
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedOrgId, setSelectedOrgId] = useState<string | null>(null);
@@ -189,15 +203,21 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
     if (!isPlatformAuthenticated) return;
     setLoadingData(true);
     try {
-      const [overview, logs] = await Promise.all([
+      const [overview, logs, acct] = await Promise.all([
         platformApiFetch<{ kpis: typeof kpis; organizations: OrgSummaryRow[]; plans: Plan[]; commercialConfig?: CommercialConfig }>('/api/platform/overview'),
-        platformApiFetch<AuditLogEntry[]>('/api/platform/audit-logs')
+        platformApiFetch<AuditLogEntry[]>('/api/platform/audit-logs'),
+        platformApiFetch<{ hasRealPassword: boolean; email: string; name: string; updatedAt: string | null }>('/api/platform/admin-account')
       ]);
       setKpis(overview.kpis);
       setOrgs(overview.organizations);
       setPlans(overview.plans);
       if (overview.commercialConfig) setCommercialConfig(overview.commercialConfig);
       setAuditLogs(logs);
+      if (acct) {
+        setAdminAccountInfo(acct);
+        setAdminCredName((prev) => prev || acct.name || 'AUREVON Technology');
+        setAdminCredEmail((prev) => prev || (acct.hasRealPassword ? acct.email : ''));
+      }
     } catch (err: any) {
       setFeedback({ type: 'err', text: err?.message || 'Erro ao carregar dados do console.' });
     } finally {
@@ -263,6 +283,44 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
   };
 
 
+
+  const handleSaveAdminCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adminCredPassword.length < 10) {
+      flash('err', 'A senha master precisa ter pelo menos 10 caracteres.');
+      return;
+    }
+    if (adminCredPassword !== adminCredConfirm) {
+      flash('err', 'As senhas não coincidem.');
+      return;
+    }
+    setSavingAdminCreds(true);
+    try {
+      const res = await platformApiFetch<{
+        token?: string;
+        account: { hasRealPassword: boolean; email: string; name: string; updatedAt: string | null };
+      }>('/api/platform/admin-account', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: adminCredName.trim(),
+          email: adminCredEmail.trim(),
+          password: adminCredPassword
+        })
+      });
+      if (res?.token) setPlatformAuthToken(res.token);
+      if (res?.account) setAdminAccountInfo(res.account);
+      setAdminCredPassword('');
+      setAdminCredConfirm('');
+      await refreshPlatformSession();
+      await refreshPublicStatus();
+      await loadConsoleData();
+      flash('ok', 'E-mail e senha master do painel AUREVON CONTROL salvos com sucesso!');
+    } catch (err: any) {
+      flash('err', err?.message || 'Erro ao salvar credenciais do administrador.');
+    } finally {
+      setSavingAdminCreds(false);
+    }
+  };
 
   const handleSaveCommercialConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1265,9 +1323,109 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
             <div>
               <h1 className="text-2xl font-black text-white tracking-tight">Segurança, Isolamento & Auditoria</h1>
               <p className="text-xs text-slate-400">
-                Verificação ativa da arquitetura multi-tenant, registros de auditoria e governança LGPD.
+                Verificação ativa da arquitetura multi-tenant, credenciais master, registros de auditoria e governança LGPD.
               </p>
             </div>
+
+            <form
+              onSubmit={handleSaveAdminCredentials}
+              className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-white flex items-center gap-2">
+                    <KeyRound size={18} className="text-indigo-400" />
+                    Acesso Master do Painel (E-mail e Senha)
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Defina seu próprio login e senha diretamente aqui com hash <code className="text-slate-300">scrypt</code>. Nunca envie sua senha pelo chat.
+                  </p>
+                </div>
+                <span
+                  className={`text-[10px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
+                    adminAccountInfo.hasRealPassword
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  {adminAccountInfo.hasRealPassword ? 'Senha master ativa' : 'Aguardando definição de senha'}
+                </span>
+              </div>
+
+              {passwordlessMode && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
+                  <strong>Modo sem senha temporário ativo.</strong> Depois de salvar seu e-mail e senha abaixo, defina{' '}
+                  <code className="font-mono text-amber-300">DISABLE_PASSWORDLESS_MODE=true</code> em{' '}
+                  <strong>Settings &gt; Secrets</strong> para exigir login com senha no painel administrativo e em todas as oficinas.
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Nome do Administrador</label>
+                  <input
+                    type="text"
+                    required
+                    value={adminCredName}
+                    onChange={(e) => setAdminCredName(e.target.value)}
+                    placeholder="Ex: AUREVON Technology"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">E-mail de Login Admin</label>
+                  <input
+                    type="email"
+                    required
+                    value={adminCredEmail}
+                    onChange={(e) => setAdminCredEmail(e.target.value)}
+                    placeholder="seuemail@dominio.com"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Nova Senha Master (mín. 10 caracteres)</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={10}
+                    value={adminCredPassword}
+                    onChange={(e) => setAdminCredPassword(e.target.value)}
+                    placeholder="Digite uma senha forte"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Confirmar Nova Senha</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={10}
+                    value={adminCredConfirm}
+                    onChange={(e) => setAdminCredConfirm(e.target.value)}
+                    placeholder="Repita a senha"
+                    className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                <p className="text-[11px] text-slate-500">
+                  {adminAccountInfo.hasRealPassword
+                    ? `Login atual: ${adminAccountInfo.email}`
+                    : 'Você pode salvar seu e-mail e senha agora mesmo sem bloquear seu acesso atual.'}
+                </p>
+                <button
+                  type="submit"
+                  disabled={savingAdminCreds}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer shrink-0"
+                >
+                  {savingAdminCreds ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
+                  {adminAccountInfo.hasRealPassword ? 'Atualizar Senha Master' : 'Salvar E-mail e Senha Master'}
+                </button>
+              </div>
+            </form>
+
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">

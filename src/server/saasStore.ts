@@ -547,14 +547,38 @@ export function listAuditLogs(filter?: { organizationId?: string | null; scope?:
 // ============================================================
 // PLATFORM ADMIN ACCOUNTS (Zero hardcoded passwords)
 // ============================================================
-export function hasPlatformAdminSetup(): boolean {
+function isPlaceholderPlatformAdmin(admin: PlatformAdminAccount): boolean {
+  return String(admin.id || '').startsWith('plat-direct-');
+}
+
+export function hasRealPlatformAdminAccount(): boolean {
   const db = loadSaasDb();
-  return db.platformAdmins.length > 0 || Boolean((process.env.AUREVON_ADMIN_PASSCODE || '').trim().length >= 8);
+  return db.platformAdmins.some((a) => !isPlaceholderPlatformAdmin(a));
+}
+
+export function getPlatformAdminAccountInfo(): {
+  hasRealPassword: boolean;
+  email: string;
+  name: string;
+  updatedAt: string | null;
+} {
+  const db = loadSaasDb();
+  const real = db.platformAdmins.find((a) => !isPlaceholderPlatformAdmin(a));
+  const current = real || db.platformAdmins[0] || null;
+  return {
+    hasRealPassword: Boolean(real),
+    email: current?.email || '',
+    name: current?.name || 'Administrador AUREVON',
+    updatedAt: current?.updatedAt || null
+  };
+}
+
+export function hasPlatformAdminSetup(): boolean {
+  return hasRealPlatformAdminAccount() || Boolean((process.env.AUREVON_ADMIN_PASSCODE || '').trim().length >= 8);
 }
 
 export function hasPlatformAdminAccountInDb(): boolean {
-  const db = loadSaasDb();
-  return db.platformAdmins.length > 0;
+  return hasRealPlatformAdminAccount();
 }
 
 export function setupFirstPlatformAdmin(params: {
@@ -563,7 +587,7 @@ export function setupFirstPlatformAdmin(params: {
   password: string;
 }): PlatformAdminAccount {
   const db = loadSaasDb();
-  if (db.platformAdmins.length > 0) {
+  if (db.platformAdmins.some((a) => !isPlaceholderPlatformAdmin(a))) {
     throw new Error('A conta de administrador da plataforma já foi configurada.');
   }
   const email = params.email.trim().toLowerCase();
@@ -580,7 +604,8 @@ export function setupFirstPlatformAdmin(params: {
     createdAt: now,
     updatedAt: now
   };
-  db.platformAdmins.push(admin);
+  // Replace any temporary passwordless placeholder account cleanly
+  db.platformAdmins = [admin];
   recordAuditLog({
     scope: 'platform',
     organizationId: null,
@@ -590,6 +615,66 @@ export function setupFirstPlatformAdmin(params: {
     action: 'PLATFORM_ADMIN_SETUP',
     target: admin.email,
     details: 'Configuração inicial da conta master da plataforma AUREVON Auto.'
+  });
+  return admin;
+}
+
+export function upsertPlatformAdminAccount(
+  params: {
+    email: string;
+    name: string;
+    password: string;
+  },
+  actor: { id: string; name: string }
+): PlatformAdminAccount {
+  const db = loadSaasDb();
+  const email = String(params.email || '').trim().toLowerCase();
+  const name = String(params.name || '').trim() || 'Administrador AUREVON';
+  const password = String(params.password || '');
+  if (!email || !email.includes('@')) throw new Error('Informe um e-mail válido.');
+  if (!password || password.length < 10) {
+    throw new Error('A senha master deve ter pelo menos 10 caracteres.');
+  }
+  const now = new Date().toISOString();
+  const existingReal = db.platformAdmins.find((a) => !isPlaceholderPlatformAdmin(a));
+  if (existingReal) {
+    existingReal.email = email;
+    existingReal.name = name;
+    existingReal.passwordHash = hashPassword(password);
+    existingReal.updatedAt = now;
+    persistSaasDb();
+    recordAuditLog({
+      scope: 'platform',
+      organizationId: null,
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: 'PLATFORM_ADMIN',
+      action: 'PLATFORM_ADMIN_PASSWORD_UPDATED',
+      target: email,
+      details: 'Credenciais master do painel AUREVON CONTROL atualizadas.'
+    });
+    return existingReal;
+  }
+
+  const admin: PlatformAdminAccount = {
+    id: `plat-${crypto.randomBytes(6).toString('hex')}`,
+    email,
+    name,
+    passwordHash: hashPassword(password),
+    createdAt: now,
+    updatedAt: now
+  };
+  db.platformAdmins = [admin];
+  persistSaasDb();
+  recordAuditLog({
+    scope: 'platform',
+    organizationId: null,
+    actorId: actor.id,
+    actorName: actor.name,
+    actorRole: 'PLATFORM_ADMIN',
+    action: 'PLATFORM_ADMIN_PASSWORD_CONFIGURED',
+    target: email,
+    details: 'Conta master com senha configurada no painel AUREVON CONTROL.'
   });
   return admin;
 }
