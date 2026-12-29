@@ -200,6 +200,10 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
     lastError: string | null;
     host: string | null;
   } | null>(null);
+  const [syncingDb, setSyncingDb] = useState(false);
+  const [schemaSql, setSchemaSql] = useState('');
+  const [showSchemaSql, setShowSchemaSql] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
 
   // Onboarding wizard modal & drawer
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -330,6 +334,50 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
       flash('err', err?.message || 'Erro ao salvar credenciais do administrador.');
     } finally {
       setSavingAdminCreds(false);
+    }
+  };
+
+  const handleLoadOrCopySchema = async (copyNow: boolean) => {
+    try {
+      let sql = schemaSql;
+      if (!sql) {
+        const res = await platformApiFetch<{ sql: string }>('/api/platform/database-schema');
+        sql = res?.sql || '';
+        setSchemaSql(sql);
+      }
+      if (!sql) {
+        flash('err', 'SQL do Supabase indisponível no servidor.');
+        return;
+      }
+      if (copyNow) {
+        await navigator.clipboard?.writeText(sql);
+        setCopiedSql(true);
+        setTimeout(() => setCopiedSql(false), 3000);
+        flash('ok', 'SQL copiado! Cole no SQL Editor do Supabase e clique em Run.');
+      } else {
+        setShowSchemaSql((prev) => !prev);
+      }
+    } catch (err: any) {
+      flash('err', err?.message || 'Não foi possível carregar o SQL do Supabase.');
+    }
+  };
+
+  const handleTestAndSyncSupabase = async () => {
+    setSyncingDb(true);
+    try {
+      const next = await platformApiFetch<NonNullable<typeof dbStatus>>('/api/platform/database-sync', {
+        method: 'POST'
+      });
+      setDbStatus(next);
+      if (next.connected) {
+        flash('ok', `Supabase conectado (${next.host || 'PostgreSQL'}) e dados sincronizados com sucesso!`);
+      } else {
+        flash('err', next.lastError || 'Ainda não foi possível conectar ao Supabase.');
+      }
+    } catch (err: any) {
+      flash('err', err?.message || 'Erro ao testar conexão com o Supabase.');
+    } finally {
+      setSyncingDb(false);
     }
   };
 
@@ -637,6 +685,89 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
               <Plus size={14} /> Gerenciar / Cadastrar Oficinas
             </button>
           </div>
+
+          {(() => {
+            const checklist = [
+              {
+                label: 'Banco Supabase',
+                done: Boolean(dbStatus?.connected),
+                detail: dbStatus?.connected
+                  ? `Conectado em ${dbStatus.host}`
+                  : dbStatus?.configured
+                  ? 'Secrets OK — falta rodar o SQL no Supabase'
+                  : 'Falta SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY',
+                action: () => navigate('/admin/settings')
+              },
+              {
+                label: 'Senha Master Admin',
+                done: Boolean(adminAccountInfo.hasRealPassword),
+                detail: adminAccountInfo.hasRealPassword
+                  ? `Ativa (${adminAccountInfo.email})`
+                  : 'Defina seu e-mail e senha em Configurações',
+                action: () => navigate('/admin/settings')
+              },
+              {
+                label: 'Login Obrigatório',
+                done: !passwordlessMode,
+                detail: passwordlessMode
+                  ? 'Ative DISABLE_PASSWORDLESS_MODE=true em Secrets'
+                  : 'Ativo em todo o sistema',
+                action: () => navigate('/admin/settings')
+              },
+              {
+                label: 'Webhook Cakto',
+                done: commercialConfig.gatewayStatus === 'ACTIVE',
+                detail:
+                  commercialConfig.gatewayStatus === 'ACTIVE'
+                    ? 'Confirmação automática ativa'
+                    : 'Checkout OK — falta CAKTO_WEBHOOK_SECRET',
+                action: () => navigate('/admin/subscriptions')
+              }
+            ];
+            const pendingCount = checklist.filter((c) => !c.done).length;
+            if (pendingCount === 0) return null;
+            return (
+              <div className="bg-slate-900 border border-amber-500/30 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2 text-xs font-bold text-amber-200">
+                    <AlertCircle size={15} className="text-amber-400 shrink-0" />
+                    O que falta para finalizar o lançamento ({pendingCount} pendente{pendingCount > 1 ? 's' : ''})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/settings')}
+                    className="text-[11px] font-bold text-indigo-300 hover:text-indigo-200 cursor-pointer"
+                  >
+                    Abrir Configurações →
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {checklist.map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={item.action}
+                      className={`text-left p-3 rounded-xl border transition-colors cursor-pointer ${
+                        item.done
+                          ? 'bg-emerald-500/5 border-emerald-500/25'
+                          : 'bg-slate-950 border-slate-800 hover:border-amber-500/40'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                        {item.done ? (
+                          <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                        ) : (
+                          <AlertCircle size={13} className="text-amber-400 shrink-0" />
+                        )}
+                        <span className="truncate">{item.label}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1 leading-snug">{item.detail}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
             {[
@@ -1338,19 +1469,19 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
               </p>
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <h2 className="text-base font-bold text-white flex items-center gap-2">
                     <Database size={18} className={dbStatus?.connected ? 'text-emerald-400' : 'text-amber-400'} />
                     Banco de Dados (Supabase PostgreSQL)
                   </h2>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-400 leading-relaxed">
                     {dbStatus?.connected
                       ? `Sincronização ativa com ${dbStatus.host || 'Supabase'}${dbStatus.lastSyncedAt ? ` • último envio ${new Date(dbStatus.lastSyncedAt).toLocaleString('pt-BR')}` : ''}.`
                       : dbStatus?.configured
-                      ? `Variáveis detectadas, aguardando conexão (${dbStatus.lastError || 'execute /supabase/schema.sql e reinicie o servidor'}).`
-                      : 'Operando com cache local (aurevon_saas_db.json). Adicione SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY em Settings > Secrets e rode /supabase/schema.sql no SQL Editor.'}
+                      ? `Secrets conectados em ${dbStatus.host || 'Supabase'}. ${dbStatus.lastError || 'Execute o SQL abaixo no SQL Editor do Supabase e clique em Testar e Sincronizar Agora.'}`
+                      : 'Operando com cache local (aurevon_saas_db.json). Adicione SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY em Settings > Secrets e rode o SQL no SQL Editor.'}
                   </p>
                 </div>
                 <span
@@ -1360,9 +1491,41 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
                       : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
                   }`}
                 >
-                  {dbStatus?.connected ? 'Supabase conectado' : dbStatus?.configured ? 'Pendente de conexão' : 'Aguardando Secrets'}
+                  {dbStatus?.connected ? 'Supabase conectado' : dbStatus?.configured ? 'Falta rodar SQL' : 'Aguardando Secrets'}
                 </span>
               </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleLoadOrCopySchema(true)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy size={13} /> {copiedSql ? 'SQL Copiado!' : 'Copiar SQL das Tabelas'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleLoadOrCopySchema(false)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 hover:border-slate-500 text-slate-200 text-xs font-bold cursor-pointer"
+                >
+                  {showSchemaSql ? 'Ocultar SQL' : 'Ver SQL'}
+                </button>
+                <button
+                  type="button"
+                  disabled={syncingDb}
+                  onClick={() => void handleTestAndSyncSupabase()}
+                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                >
+                  {syncingDb ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                  Testar e Sincronizar Agora
+                </button>
+              </div>
+
+              {showSchemaSql && schemaSql && (
+                <pre className="p-3.5 rounded-xl bg-black border border-slate-800 text-[11px] text-emerald-300 font-mono overflow-x-auto max-h-64">
+                  {schemaSql}
+                </pre>
+              )}
             </div>
 
             <form

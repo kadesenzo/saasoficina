@@ -23,7 +23,9 @@ import {
   deleteOrgUser,
   ensureDefaultOpenAccessOrg,
   ensureDefaultPlatformAdmin,
+  ensureSaasDbReady,
   findPublicOrgBrandingBySlug,
+  flushPendingDatabaseWrites,
   getActiveOrganizationIds,
   getAllOrgData,
   getCommercialConfig,
@@ -40,6 +42,7 @@ import {
   hasPlatformAdminAccountInDb,
   hasPlatformAdminSetup,
   hydrateSaasDbFromSupabase,
+  testAndSyncSupabase,
   upsertPlatformAdminAccount,
   importLegacyKaenBackup,
   isOrgExists,
@@ -1139,6 +1142,26 @@ app.get("/api/platform/admin-account", authMw.requirePlatformAdmin, (_req, res) 
 
 app.get("/api/platform/database-status", authMw.requirePlatformAdmin, (_req, res) => {
   res.json(getDatabaseStatus());
+});
+
+app.get("/api/platform/database-schema", authMw.requirePlatformAdmin, (_req, res) => {
+  try {
+    const schemaPath = path.resolve(process.cwd(), "supabase", "schema.sql");
+    const sql = fs.existsSync(schemaPath) ? fs.readFileSync(schemaPath, "utf8") : "";
+    if (!sql) return res.status(404).json({ error: "Arquivo supabase/schema.sql não encontrado." });
+    res.json({ sql });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Erro ao ler SQL do Supabase." });
+  }
+});
+
+app.post("/api/platform/database-sync", authMw.requirePlatformAdmin, async (_req, res) => {
+  try {
+    const status = await testAndSyncSupabase();
+    res.json(status);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || "Erro ao testar sincronização com o Supabase." });
+  }
 });
 
 app.post("/api/platform/admin-account", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
@@ -3971,9 +3994,11 @@ async function startServer() {
   }
 }
 
-startServer().catch((err) => {
-  console.error("Critical error starting server:", err);
-});
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error("Critical error starting server:", err);
+  });
+}
 
-export { app };
+export { app, ensureSaasDbReady, flushPendingDatabaseWrites, getOrInitVapidConfig };
 export default app;

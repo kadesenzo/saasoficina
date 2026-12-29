@@ -1,8 +1,10 @@
 {
   "version": 2,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-      "includeFiles": "kaen_db.json"
+      "includeFiles": "{dist/server.cjs,kaen_db.json,supabase/schema.sql}"
     }
   },
   "rewrites": [

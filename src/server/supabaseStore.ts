@@ -71,9 +71,13 @@ export function getSupabaseStatus(): SupabaseSyncStatus {
 function buildHeaders(serviceRoleKey: string, prefer?: string): Record<string, string> {
   const headers: Record<string, string> = {
     apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
     'Content-Type': 'application/json'
   };
+  // Legacy service_role keys are JWTs and accept Authorization: Bearer;
+  // modern sb_secret_ keys are NOT JWTs and must only be sent in apikey.
+  if (!serviceRoleKey.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${serviceRoleKey}`;
+  }
   if (prefer) headers.Prefer = prefer;
   return headers;
 }
@@ -92,6 +96,13 @@ export async function fetchSupabaseState(): Promise<{
   const cfg = getValidatedSupabaseConfig();
   if (!cfg) return { found: false, payload: null };
 
+  if (cfg.serviceRoleKey.startsWith('sb_publishable_')) {
+    const msg = 'Você colocou a chave pública (sb_publishable_...). Troque pela chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.';
+    connected = false;
+    lastError = msg;
+    return { found: false, payload: null, error: msg };
+  }
+
   const endpoint = `${cfg.url}/rest/v1/aurevon_state?id=eq.${encodeURIComponent(STATE_ROW_ID)}&select=payload,updated_at&limit=1`;
   try {
     const res = await fetch(endpoint, {
@@ -99,7 +110,12 @@ export async function fetchSupabaseState(): Promise<{
       headers: buildHeaders(cfg.serviceRoleKey)
     });
     if (!res.ok) {
-      const msg = `HTTP ${res.status} ao consultar tabela aurevon_state no Supabase.`;
+      let msg = `HTTP ${res.status} ao consultar tabela aurevon_state no Supabase.`;
+      if (res.status === 404) {
+        msg = 'As tabelas ainda não foram criadas no Supabase. Copie o SQL, cole no SQL Editor do Supabase, clique em Run e depois em "Testar e Sincronizar Agora".';
+      } else if (res.status === 401 || res.status === 403) {
+        msg = 'Chave SUPABASE_SERVICE_ROLE_KEY inválida ou sem permissão. Confira a chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.';
+      }
       connected = false;
       lastError = msg;
       return { found: false, payload: null, error: msg };
@@ -124,6 +140,12 @@ async function flushSnapshotToSupabase(snapshot: SaasDatabase): Promise<boolean>
   const cfg = getValidatedSupabaseConfig();
   if (!cfg) return false;
 
+  if (cfg.serviceRoleKey.startsWith('sb_publishable_')) {
+    connected = false;
+    lastError = 'Você colocou a chave pública (sb_publishable_...). Troque pela chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.';
+    return false;
+  }
+
   const now = new Date().toISOString();
   const stateRes = await fetch(`${cfg.url}/rest/v1/aurevon_state?on_conflict=id`, {
     method: 'POST',
@@ -139,8 +161,14 @@ async function flushSnapshotToSupabase(snapshot: SaasDatabase): Promise<boolean>
   });
 
   if (!stateRes.ok) {
+    let msg = `HTTP ${stateRes.status} ao gravar aurevon_state no Supabase.`;
+    if (stateRes.status === 401 || stateRes.status === 403) {
+      msg = 'HTTP ' + stateRes.status + ' ao gravar no Supabase — verifique se SUPABASE_SERVICE_ROLE_KEY é a chave secreta (sb_secret_... ou service_role legacy) e não a chave anon/publishable.';
+    } else if (stateRes.status === 404) {
+      msg = 'As tabelas ainda não foram criadas no Supabase. Copie o SQL, cole no SQL Editor do Supabase e clique em Run.';
+    }
     connected = false;
-    lastError = `HTTP ${stateRes.status} ao gravar aurevon_state no Supabase.`;
+    lastError = msg;
     return false;
   }
 
@@ -233,9 +261,23 @@ export async function syncSaasDbNow(db: SaasDatabase): Promise<boolean> {
   return connected && !lastError;
 }
 
+export async function flushSupabaseSyncNow(): Promise<boolean> {
+  if (!getValidatedSupabaseConfig()) return false;
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+  await drainSyncQueue();
+  return connected && !lastError;
+}
+
 export function scheduleSupabaseSync(db: SaasDatabase): void {
   if (!getValidatedSupabaseConfig()) return;
   pendingSnapshot = JSON.parse(JSON.stringify(db)) as SaasDatabase;
+  if (process.env.VERCEL) {
+    void drainSyncQueue();
+    return;
+  }
   if (syncTimer) return;
   syncTimer = setTimeout(() => {
     syncTimer = null;

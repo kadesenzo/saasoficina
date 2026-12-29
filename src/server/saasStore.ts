@@ -32,6 +32,7 @@ import {
 import { createUnusablePasswordHash, hashPassword, verifyPassword } from './auth';
 import {
   fetchSupabaseState,
+  flushSupabaseSyncNow,
   getSupabaseStatus,
   isSupabaseConfigured,
   scheduleSupabaseSync,
@@ -526,7 +527,45 @@ export async function hydrateSaasDbFromSupabase(): Promise<SupabaseSyncStatus> {
   return getSupabaseStatus();
 }
 
+let readyPromise: Promise<SupabaseSyncStatus> | null = null;
+
+export function ensureSaasDbReady(): Promise<SupabaseSyncStatus> {
+  if (!readyPromise) {
+    readyPromise = hydrateSaasDbFromSupabase().catch((err) => {
+      readyPromise = null;
+      throw err;
+    });
+  }
+  return readyPromise;
+}
+
+export async function flushPendingDatabaseWrites(): Promise<boolean> {
+  return flushSupabaseSyncNow();
+}
+
 export function getDatabaseStatus(): SupabaseSyncStatus {
+  return getSupabaseStatus();
+}
+
+export async function testAndSyncSupabase(): Promise<SupabaseSyncStatus> {
+  const localDb = loadSaasDb();
+  if (!isSupabaseConfigured()) {
+    return getSupabaseStatus();
+  }
+  const remote = await fetchSupabaseState();
+  if (remote.error) {
+    return getSupabaseStatus();
+  }
+  // Push latest local state when Supabase is empty or already initialized
+  // so the user never loses data created while tables were missing.
+  if (remote.found && remote.payload && Object.keys(localDb.organizations || {}).length === 0) {
+    dbCache = hydrateNormalizedDb(remote.payload);
+    const tmpFile = `${SAAS_DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(dbCache, null, 2), 'utf8');
+    fs.renameSync(tmpFile, SAAS_DB_FILE);
+  } else {
+    await syncSaasDbNow(localDb);
+  }
   return getSupabaseStatus();
 }
 

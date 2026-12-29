@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "createdAt": "2026-12-28T05:13:52.596Z",
-  "updatedAt": "2026-12-29T15:23:30.646Z",
+  "updatedAt": "2026-12-29T16:29:17.865Z",
   "platformAdmins": [
     {
       "id": "plat-direct-af5e470f7a",
@@ -5816,6 +5816,78 @@
     }
   },
   "auditLogs": [
+    {
+      "id": "aud-1798561757864-73d3b8",
+      "timestamp": "2026-12-29T16:29:17.864Z",
+      "scope": "platform",
+      "organizationId": null,
+      "actorId": "plat-direct-af5e470f7a",
+      "actorName": "admin@aurevon.tech",
+      "actorRole": "PLATFORM_ADMIN",
+      "action": "PLATFORM_DIRECT_SESSION",
+      "target": "admin@aurevon.tech",
+      "details": "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    },
+    {
+      "id": "aud-1798561276917-94bc8b",
+      "timestamp": "2026-12-29T16:21:16.917Z",
+      "scope": "platform",
+      "organizationId": null,
+      "actorId": "plat-direct-af5e470f7a",
+      "actorName": "admin@aurevon.tech",
+      "actorRole": "PLATFORM_ADMIN",
+      "action": "PLATFORM_DIRECT_SESSION",
+      "target": "admin@aurevon.tech",
+      "details": "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    },
+    {
+      "id": "aud-1798561214334-5bc213",
+      "timestamp": "2026-12-29T16:20:14.334Z",
+      "scope": "platform",
+      "organizationId": null,
+      "actorId": "plat-direct-af5e470f7a",
+      "actorName": "admin@aurevon.tech",
+      "actorRole": "PLATFORM_ADMIN",
+      "action": "PLATFORM_DIRECT_SESSION",
+      "target": "admin@aurevon.tech",
+      "details": "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    },
+    {
+      "id": "aud-1798561207545-5ed60d",
+      "timestamp": "2026-12-29T16:20:07.545Z",
+      "scope": "platform",
+      "organizationId": null,
+      "actorId": "plat-direct-af5e470f7a",
+      "actorName": "admin@aurevon.tech",
+      "actorRole": "PLATFORM_ADMIN",
+      "action": "PLATFORM_DIRECT_SESSION",
+      "target": "admin@aurevon.tech",
+      "details": "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    },
+    {
+      "id": "aud-1798560911318-afcc82",
+      "timestamp": "2026-12-29T16:15:11.318Z",
+      "scope": "platform",
+      "organizationId": null,
+      "actorId": "plat-direct-af5e470f7a",
+      "actorName": "admin@aurevon.tech",
+      "actorRole": "PLATFORM_ADMIN",
+      "action": "PLATFORM_DIRECT_SESSION",
+      "target": "admin@aurevon.tech",
+      "details": "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    },
+    {
+      "id": "aud-1798560839010-fcdc98",
+      "timestamp": "2026-12-29T16:13:59.010Z",
+      "scope": "platform",
+      "organizationId": null,
+      "actorId": "plat-direct-af5e470f7a",
+      "actorName": "admin@aurevon.tech",
+      "actorRole": "PLATFORM_ADMIN",
+      "action": "PLATFORM_DIRECT_SESSION",
+      "target": "admin@aurevon.tech",
+      "details": "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    },
     {
       "id": "aud-1798557810646-4ef834",
       "timestamp": "2026-12-29T15:23:30.646Z",
