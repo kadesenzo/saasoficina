@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "createdAt": "2026-12-28T05:13:52.596Z",
-  "updatedAt": "2026-12-28T21:20:57.772Z",
+  "updatedAt": "2026-12-29T15:23:30.646Z",
   "platformAdmins": [
     {
       "id": "plat-direct-af5e470f7a",
@@ -5817,6 +5817,18 @@
   },
   "auditLogs": [
     {
+      "id": "aud-1798557810646-4ef834",
+      "timestamp": "2026-12-29T15:23:30.646Z",
+      "scope": "platform",
+      "organizationId": null,
+      "actorId": "plat-direct-af5e470f7a",
+      "actorName": "admin@aurevon.tech",
+      "actorRole": "PLATFORM_ADMIN",
+      "action": "PLATFORM_DIRECT_SESSION",
+      "target": "admin@aurevon.tech",
+      "details": "Sessão administrativa AUREVON iniciada em modo temporário sem senha."
+    },
+    {
       "id": "aud-1798492857772-f5dd0f",
       "timestamp": "2026-12-28T21:20:57.772Z",
       "scope": "platform",
@@ -5998,10 +6010,5 @@
     }
   ],
   "supportGrants": [],
-  "revokedTokens": {
-    "83730ebc2d423cd07b41ca188807652a": 1798517618,
-    "33faf2acd341f10286f030981222c42e": 1798517618,
-    "c7f52b1d11d7d672320b9af7ba71513a": 1798517618,
-    "236392f79f1bbaa12f89398e5faf28d1": 1798517619
-  }
+  "revokedTokens": {}
 }

@@ -30,6 +30,14 @@ import {
   type SupportAccessGrant
 } from './types';
 import { createUnusablePasswordHash, hashPassword, verifyPassword } from './auth';
+import {
+  fetchSupabaseState,
+  getSupabaseStatus,
+  isSupabaseConfigured,
+  scheduleSupabaseSync,
+  syncSaasDbNow,
+  type SupabaseSyncStatus
+} from './supabaseStore';
 
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const SAAS_DB_FILE = IS_VERCEL
@@ -441,41 +449,45 @@ function ensurePlans(db: SaasDatabase): void {
   }));
 }
 
+function hydrateNormalizedDb(parsed: Partial<SaasDatabase>): SaasDatabase {
+  const next: SaasDatabase = {
+    ...createEmptyDb(),
+    ...parsed,
+    plans: Array.isArray(parsed.plans) && parsed.plans.length > 0 ? parsed.plans : [...DEFAULT_PLANS],
+    commercialConfig: parsed.commercialConfig
+      ? { ...DEFAULT_COMMERCIAL_CONFIG, ...parsed.commercialConfig }
+      : { ...DEFAULT_COMMERCIAL_CONFIG },
+    platformAdmins: Array.isArray(parsed.platformAdmins) ? parsed.platformAdmins : [],
+    organizations: parsed.organizations || {},
+    orgSettings: parsed.orgSettings || {},
+    subscriptions: parsed.subscriptions || {},
+    implementationFees: parsed.implementationFees || {},
+    payments: Array.isArray(parsed.payments) ? parsed.payments : [],
+    processedWebhookEvents: parsed.processedWebhookEvents || {},
+    onboarding: parsed.onboarding || {},
+    users: parsed.users || {},
+    orgData: parsed.orgData || {},
+    auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+    supportGrants: Array.isArray(parsed.supportGrants) ? parsed.supportGrants : [],
+    revokedTokens: parsed.revokedTokens || {}
+  };
+  ensurePlans(next);
+  for (const org of Object.values(next.organizations)) {
+    next.orgSettings[org.id] = normalizeSettingsRecord(next.orgSettings[org.id], org);
+    next.subscriptions[org.id] = normalizeSubscriptionRecord(next.subscriptions[org.id], org);
+    next.onboarding[org.id] = normalizeOnboardingRecord(next.onboarding[org.id], org);
+    ensureImplementationFeeRecord(next, org);
+  }
+  return next;
+}
+
 export function loadSaasDb(): SaasDatabase {
   if (dbCache) return dbCache;
   try {
     if (fs.existsSync(SAAS_DB_FILE)) {
       const raw = fs.readFileSync(SAAS_DB_FILE, 'utf8');
       const parsed = JSON.parse(raw) as Partial<SaasDatabase>;
-      dbCache = {
-        ...createEmptyDb(),
-        ...parsed,
-        plans: Array.isArray(parsed.plans) && parsed.plans.length > 0 ? parsed.plans : [...DEFAULT_PLANS],
-        commercialConfig: parsed.commercialConfig
-          ? { ...DEFAULT_COMMERCIAL_CONFIG, ...parsed.commercialConfig }
-          : { ...DEFAULT_COMMERCIAL_CONFIG },
-        platformAdmins: Array.isArray(parsed.platformAdmins) ? parsed.platformAdmins : [],
-        organizations: parsed.organizations || {},
-        orgSettings: parsed.orgSettings || {},
-        subscriptions: parsed.subscriptions || {},
-        implementationFees: parsed.implementationFees || {},
-        payments: Array.isArray(parsed.payments) ? parsed.payments : [],
-        processedWebhookEvents: parsed.processedWebhookEvents || {},
-        onboarding: parsed.onboarding || {},
-        users: parsed.users || {},
-        orgData: parsed.orgData || {},
-        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
-        supportGrants: Array.isArray(parsed.supportGrants) ? parsed.supportGrants : [],
-        revokedTokens: parsed.revokedTokens || {}
-      };
-      ensurePlans(dbCache);
-      // Safely normalize existing org records in memory (non-destructive)
-      for (const org of Object.values(dbCache.organizations)) {
-        dbCache.orgSettings[org.id] = normalizeSettingsRecord(dbCache.orgSettings[org.id], org);
-        dbCache.subscriptions[org.id] = normalizeSubscriptionRecord(dbCache.subscriptions[org.id], org);
-        dbCache.onboarding[org.id] = normalizeOnboardingRecord(dbCache.onboarding[org.id], org);
-        ensureImplementationFeeRecord(dbCache, org);
-      }
+      dbCache = hydrateNormalizedDb(parsed);
       return dbCache;
     }
   } catch (err) {
@@ -484,6 +496,38 @@ export function loadSaasDb(): SaasDatabase {
   dbCache = createEmptyDb();
   persistSaasDb();
   return dbCache;
+}
+
+export async function hydrateSaasDbFromSupabase(): Promise<SupabaseSyncStatus> {
+  // Always ensure local cache is loaded first so we can safely seed Supabase if empty
+  const localDb = loadSaasDb();
+  if (!isSupabaseConfigured()) {
+    return getSupabaseStatus();
+  }
+  const remote = await fetchSupabaseState();
+  if (remote.error) {
+    console.warn('[AUREVON Store] Supabase configurado mas indisponível na inicialização:', remote.error);
+    return getSupabaseStatus();
+  }
+  if (remote.found && remote.payload) {
+    dbCache = hydrateNormalizedDb(remote.payload);
+    // Keep local cache file updated as fallback mirror
+    const tmpFile = `${SAAS_DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(dbCache, null, 2), 'utf8');
+    fs.renameSync(tmpFile, SAAS_DB_FILE);
+    console.log('[AUREVON Store] Dados hidratados do Supabase com sucesso.');
+  } else {
+    // Seed empty Supabase database with current local state (non-destructive)
+    const ok = await syncSaasDbNow(localDb);
+    if (ok) {
+      console.log('[AUREVON Store] Banco Supabase inicializado com os dados atuais.');
+    }
+  }
+  return getSupabaseStatus();
+}
+
+export function getDatabaseStatus(): SupabaseSyncStatus {
+  return getSupabaseStatus();
 }
 
 export function persistSaasDb(): void {
@@ -499,6 +543,7 @@ export function persistSaasDb(): void {
   const tmpFile = `${SAAS_DB_FILE}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(db, null, 2), 'utf8');
   fs.renameSync(tmpFile, SAAS_DB_FILE);
+  scheduleSupabaseSync(db);
 }
 
 // ============================================================

@@ -27,6 +27,7 @@ import {
   getActiveOrganizationIds,
   getAllOrgData,
   getCommercialConfig,
+  getDatabaseStatus,
   getOrgBillingSummary,
   getOrgCollection,
   getOrganizationById,
@@ -38,6 +39,7 @@ import {
   grantSupportAccess,
   hasPlatformAdminAccountInDb,
   hasPlatformAdminSetup,
+  hydrateSaasDbFromSupabase,
   upsertPlatformAdminAccount,
   importLegacyKaenBackup,
   isOrgExists,
@@ -1133,6 +1135,10 @@ app.get("/api/platform/admin-account", authMw.requirePlatformAdmin, (_req, res) 
     ...getPlatformAdminAccountInfo(),
     passwordlessMode: PASSWORDLESS_MODE
   });
+});
+
+app.get("/api/platform/database-status", authMw.requirePlatformAdmin, (_req, res) => {
+  res.json(getDatabaseStatus());
 });
 
 app.post("/api/platform/admin-account", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
@@ -3913,6 +3919,7 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 async function startServer() {
   getOrInitVapidConfig();
   loadSaasDb();
+  await hydrateSaasDbFromSupabase();
   if (!process.env.VERCEL) {
     setInterval(runServerPushMonitorCycle, 300000);
   }

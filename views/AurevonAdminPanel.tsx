@@ -191,6 +191,15 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
   const [adminCredPassword, setAdminCredPassword] = useState('');
   const [adminCredConfirm, setAdminCredConfirm] = useState('');
   const [savingAdminCreds, setSavingAdminCreds] = useState(false);
+  const [dbStatus, setDbStatus] = useState<{
+    configured: boolean;
+    connected: boolean;
+    mode: 'supabase' | 'local_json';
+    hydratedFromSupabase: boolean;
+    lastSyncedAt: string | null;
+    lastError: string | null;
+    host: string | null;
+  } | null>(null);
 
   // Onboarding wizard modal & drawer
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -203,16 +212,18 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
     if (!isPlatformAuthenticated) return;
     setLoadingData(true);
     try {
-      const [overview, logs, acct] = await Promise.all([
+      const [overview, logs, acct, dbInfo] = await Promise.all([
         platformApiFetch<{ kpis: typeof kpis; organizations: OrgSummaryRow[]; plans: Plan[]; commercialConfig?: CommercialConfig }>('/api/platform/overview'),
         platformApiFetch<AuditLogEntry[]>('/api/platform/audit-logs'),
-        platformApiFetch<{ hasRealPassword: boolean; email: string; name: string; updatedAt: string | null }>('/api/platform/admin-account')
+        platformApiFetch<{ hasRealPassword: boolean; email: string; name: string; updatedAt: string | null }>('/api/platform/admin-account'),
+        platformApiFetch<NonNullable<typeof dbStatus>>('/api/platform/database-status').catch(() => null)
       ]);
       setKpis(overview.kpis);
       setOrgs(overview.organizations);
       setPlans(overview.plans);
       if (overview.commercialConfig) setCommercialConfig(overview.commercialConfig);
       setAuditLogs(logs);
+      if (dbInfo) setDbStatus(dbInfo);
       if (acct) {
         setAdminAccountInfo(acct);
         setAdminCredName((prev) => prev || acct.name || 'AUREVON Technology');
@@ -1323,8 +1334,35 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
             <div>
               <h1 className="text-2xl font-black text-white tracking-tight">Segurança, Isolamento & Auditoria</h1>
               <p className="text-xs text-slate-400">
-                Verificação ativa da arquitetura multi-tenant, credenciais master, registros de auditoria e governança LGPD.
+                Verificação ativa da arquitetura multi-tenant, credenciais master, banco de dados, registros de auditoria e governança LGPD.
               </p>
+            </div>
+
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-white flex items-center gap-2">
+                    <Database size={18} className={dbStatus?.connected ? 'text-emerald-400' : 'text-amber-400'} />
+                    Banco de Dados (Supabase PostgreSQL)
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    {dbStatus?.connected
+                      ? `Sincronização ativa com ${dbStatus.host || 'Supabase'}${dbStatus.lastSyncedAt ? ` • último envio ${new Date(dbStatus.lastSyncedAt).toLocaleString('pt-BR')}` : ''}.`
+                      : dbStatus?.configured
+                      ? `Variáveis detectadas, aguardando conexão (${dbStatus.lastError || 'execute /supabase/schema.sql e reinicie o servidor'}).`
+                      : 'Operando com cache local (aurevon_saas_db.json). Adicione SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY em Settings > Secrets e rode /supabase/schema.sql no SQL Editor.'}
+                  </p>
+                </div>
+                <span
+                  className={`text-[10px] font-bold px-2.5 py-1 rounded-full border shrink-0 ${
+                    dbStatus?.connected
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  {dbStatus?.connected ? 'Supabase conectado' : dbStatus?.configured ? 'Pendente de conexão' : 'Aguardando Secrets'}
+                </span>
+              </div>
             </div>
 
             <form
