@@ -388,7 +388,10 @@ function broadcastPresenceForOrg(organizationId: string) {
 // ============================================================
 // AUTHENTICATION ROUTES (/api/auth/*)
 // ============================================================
-const PASSWORDLESS_MODE = process.env.DISABLE_PASSWORDLESS_MODE !== "true";
+// Password login is ALWAYS required by default for production security.
+const PASSWORDLESS_MODE =
+  process.env.ALLOW_PASSWORDLESS_MODE === "true" &&
+  process.env.DISABLE_PASSWORDLESS_MODE !== "true";
 
 app.get("/api/auth/status", (req, res) => {
   const slugParam = typeof req.query.slug === "string" ? req.query.slug.trim() : "";

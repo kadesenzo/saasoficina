@@ -710,7 +710,7 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
                 label: 'Login Obrigatório',
                 done: !passwordlessMode,
                 detail: passwordlessMode
-                  ? 'Ative DISABLE_PASSWORDLESS_MODE=true em Secrets'
+                  ? 'Remova ALLOW_PASSWORDLESS_MODE=true em Secrets'
                   : 'Ativo em todo o sistema',
                 action: () => navigate('/admin/settings')
               },
@@ -1555,9 +1555,9 @@ const AurevonAdminPanel: React.FC<AurevonAdminPanelProps> = ({ section = 'dashbo
 
               {passwordlessMode && (
                 <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 leading-relaxed">
-                  <strong>Modo sem senha temporário ativo.</strong> Depois de salvar seu e-mail e senha abaixo, defina{' '}
-                  <code className="font-mono text-amber-300">DISABLE_PASSWORDLESS_MODE=true</code> em{' '}
-                  <strong>Settings &gt; Secrets</strong> para exigir login com senha no painel administrativo e em todas as oficinas.
+                  <strong>Modo sem senha temporário ativo.</strong> Remova{' '}
+                  <code className="font-mono text-amber-300">ALLOW_PASSWORDLESS_MODE</code> em{' '}
+                  <strong>Settings &gt; Secrets</strong> para manter login obrigatório em todo o sistema.
                 </div>
               )}
 
