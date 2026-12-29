@@ -8,6 +8,7 @@ export interface SupabaseSyncStatus {
   lastSyncedAt: string | null;
   lastError: string | null;
   host: string | null;
+  keyFormat: 'sb_secret' | 'service_role' | 'sb_publishable' | 'anon' | 'unknown' | null;
 }
 
 const STATE_ROW_ID = 'primary';
@@ -34,18 +35,44 @@ function isPrivateOrLoopbackHost(hostname: string): boolean {
   return false;
 }
 
-function getValidatedSupabaseConfig(): { url: string; host: string; serviceRoleKey: string } | null {
-  const rawUrl = (process.env.SUPABASE_URL || '').trim();
-  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+function stripQuotes(val: string): string {
+  return val.trim().replace(/^["']|["']$/g, '').trim();
+}
+
+function detectKeyFormat(key: string): SupabaseSyncStatus['keyFormat'] {
+  if (!key) return null;
+  if (key.startsWith('sb_secret_')) return 'sb_secret';
+  if (key.startsWith('sb_publishable_')) return 'sb_publishable';
+  const parts = key.split('.');
+  if (parts.length === 3 && key.startsWith('eyJ')) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+      if (payload?.role === 'service_role') return 'service_role';
+      if (payload?.role === 'anon') return 'anon';
+    } catch {
+      // fall through
+    }
+  }
+  return 'unknown';
+}
+
+function getValidatedSupabaseConfig(): {
+  url: string;
+  host: string;
+  serviceRoleKey: string;
+  keyFormat: NonNullable<SupabaseSyncStatus['keyFormat']>;
+} | null {
+  const rawUrl = stripQuotes(process.env.SUPABASE_URL || '');
+  const serviceRoleKey = stripQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
   if (!rawUrl || !serviceRoleKey) return null;
 
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:') return null;
     if (isPrivateOrLoopbackHost(parsed.hostname)) return null;
-    // Allow official Supabase cloud hosts (and custom HTTPS domains when explicitly set via env)
     const normalizedBase = `${parsed.protocol}//${parsed.host}`;
-    return { url: normalizedBase, host: parsed.host, serviceRoleKey };
+    const keyFormat = detectKeyFormat(serviceRoleKey) || 'unknown';
+    return { url: normalizedBase, host: parsed.host, serviceRoleKey, keyFormat };
   } catch {
     return null;
   }
@@ -64,8 +91,25 @@ export function getSupabaseStatus(): SupabaseSyncStatus {
     hydratedFromSupabase,
     lastSyncedAt,
     lastError,
-    host: cfg?.host || null
+    host: cfg?.host || null,
+    keyFormat: cfg?.keyFormat || null
   };
+}
+
+async function extractPostgrestError(res: Response): Promise<string> {
+  try {
+    const text = await res.text();
+    if (!text) return '';
+    try {
+      const j = JSON.parse(text) as { code?: string; message?: string; hint?: string };
+      const parts = [j.code, j.message, j.hint].filter(Boolean).join(' — ');
+      return parts.slice(0, 180);
+    } catch {
+      return text.replace(/\s+/g, ' ').slice(0, 140);
+    }
+  } catch {
+    return '';
+  }
 }
 
 function buildHeaders(serviceRoleKey: string, prefer?: string): Record<string, string> {
@@ -96,8 +140,11 @@ export async function fetchSupabaseState(): Promise<{
   const cfg = getValidatedSupabaseConfig();
   if (!cfg) return { found: false, payload: null };
 
-  if (cfg.serviceRoleKey.startsWith('sb_publishable_')) {
-    const msg = 'Você colocou a chave pública (sb_publishable_...). Troque pela chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.';
+  if (cfg.keyFormat === 'sb_publishable' || cfg.keyFormat === 'anon') {
+    const msg =
+      cfg.keyFormat === 'anon'
+        ? 'Você colocou a chave pública (anon). Troque pela chave secreta (service_role ou sb_secret_...) em Project Settings > API.'
+        : 'Você colocou a chave pública (sb_publishable_...). Troque pela chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.';
     connected = false;
     lastError = msg;
     return { found: false, payload: null, error: msg };
@@ -110,11 +157,12 @@ export async function fetchSupabaseState(): Promise<{
       headers: buildHeaders(cfg.serviceRoleKey)
     });
     if (!res.ok) {
-      let msg = `HTTP ${res.status} ao consultar tabela aurevon_state no Supabase.`;
-      if (res.status === 404) {
+      const detail = await extractPostgrestError(res);
+      let msg = `HTTP ${res.status} ao consultar tabela aurevon_state no Supabase.${detail ? ` (${detail})` : ''}`;
+      if (res.status === 404 || detail.includes('42P01') || detail.includes('PGRST205')) {
         msg = 'As tabelas ainda não foram criadas no Supabase. Copie o SQL, cole no SQL Editor do Supabase, clique em Run e depois em "Testar e Sincronizar Agora".';
       } else if (res.status === 401 || res.status === 403) {
-        msg = 'Chave SUPABASE_SERVICE_ROLE_KEY inválida ou sem permissão. Confira a chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.';
+        msg = `Chave SUPABASE_SERVICE_ROLE_KEY inválida ou sem permissão (formato: ${cfg.keyFormat}).${detail ? ` Detalhe: ${detail}` : ' Confira a chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.'}`;
       }
       connected = false;
       lastError = msg;
@@ -140,9 +188,12 @@ async function flushSnapshotToSupabase(snapshot: SaasDatabase): Promise<boolean>
   const cfg = getValidatedSupabaseConfig();
   if (!cfg) return false;
 
-  if (cfg.serviceRoleKey.startsWith('sb_publishable_')) {
+  if (cfg.keyFormat === 'sb_publishable' || cfg.keyFormat === 'anon') {
     connected = false;
-    lastError = 'Você colocou a chave pública (sb_publishable_...). Troque pela chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.';
+    lastError =
+      cfg.keyFormat === 'anon'
+        ? 'Você colocou a chave pública (anon). Troque pela chave secreta (service_role ou sb_secret_...) em Project Settings > API.'
+        : 'Você colocou a chave pública (sb_publishable_...). Troque pela chave secreta (sb_secret_... ou service_role legacy) em Project Settings > API.';
     return false;
   }
 
@@ -161,10 +212,11 @@ async function flushSnapshotToSupabase(snapshot: SaasDatabase): Promise<boolean>
   });
 
   if (!stateRes.ok) {
-    let msg = `HTTP ${stateRes.status} ao gravar aurevon_state no Supabase.`;
+    const detail = await extractPostgrestError(stateRes);
+    let msg = `HTTP ${stateRes.status} ao gravar aurevon_state no Supabase.${detail ? ` (${detail})` : ''}`;
     if (stateRes.status === 401 || stateRes.status === 403) {
-      msg = 'HTTP ' + stateRes.status + ' ao gravar no Supabase — verifique se SUPABASE_SERVICE_ROLE_KEY é a chave secreta (sb_secret_... ou service_role legacy) e não a chave anon/publishable.';
-    } else if (stateRes.status === 404) {
+      msg = `HTTP ${stateRes.status} ao gravar no Supabase (formato da chave: ${cfg.keyFormat}).${detail ? ` Detalhe: ${detail}` : ' Verifique se SUPABASE_SERVICE_ROLE_KEY é a chave secreta (sb_secret_... ou service_role legacy).'}`;
+    } else if (stateRes.status === 404 || detail.includes('42P01') || detail.includes('PGRST205')) {
       msg = 'As tabelas ainda não foram criadas no Supabase. Copie o SQL, cole no SQL Editor do Supabase e clique em Run.';
     }
     connected = false;
