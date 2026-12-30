@@ -8,7 +8,7 @@ import {
   Filter, Search, UserCheck, ShieldX, Check, AlertCircle, FileSpreadsheet, Cloud
 } from 'lucide-react';
 import { UserSession } from '../types';
-import { apiFetch } from '../src/lib/api';
+import { apiFetch, orgApiFetch } from '../src/lib/api';
 
 interface AdminPanelProps {
   session?: UserSession;
@@ -67,7 +67,12 @@ interface AppUser {
 }
 
 const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
-  const [isUnlocked, setIsUnlocked] = useState(false);
+  const isAuthorizedRole =
+    !session?.role || session.role === 'Dono' || session.role === 'Gerente';
+  const [isUnlocked, setIsUnlocked] = useState(isAuthorizedRole);
+  const [userFeedback, setUserFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [savingUser, setSavingUser] = useState(false);
+  const [loadingUsers, setLoadingUsers] = useState(false);
 
   // Synchronized state writer
   const updateEntity = (key: string, data: any) => {
@@ -170,13 +175,46 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
     deviceRegistered: 'Smartphone (Android)'
   });
 
+  const loadServerUsers = async () => {
+    setLoadingUsers(true);
+    try {
+      const list = await orgApiFetch<
+        Array<{
+          id: string;
+          name: string;
+          username: string;
+          role: AppUser['role'];
+          active: boolean;
+          lastLoginAt?: string;
+        }>
+      >('/api/org/users');
+      if (Array.isArray(list)) {
+        setUsers(
+          list.map((u) => ({
+            id: u.id,
+            name: u.name,
+            username: u.username,
+            role: u.role,
+            status: u.active ? 'ATIVO' : 'BLOQUEADO',
+            lastLogin: u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('pt-BR') : 'Nunca logou',
+            deviceRegistered: 'Sessão Web Autenticada'
+          }))
+        );
+      }
+    } catch (err: any) {
+      setUserFeedback({ type: 'err', text: err?.message || 'Não foi possível carregar usuários do servidor.' });
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
   // Seed / Loading logic
   useEffect(() => {
     if (!session) return;
-
-    // Check unlocking
-    if (sessionStorage.getItem('kaen_admin_unlocked') === 'true') {
-      setIsUnlocked(true);
+    const roleAllowed = session.role === 'Dono' || session.role === 'Gerente';
+    setIsUnlocked(roleAllowed);
+    if (roleAllowed) {
+      void loadServerUsers();
     }
 
     // 1. Initial Load Permissions
@@ -219,13 +257,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
       setInvoices([]);
     }
 
-    // 6. Load real workshop user list (no mock users)
-    const savedUsers = localStorage.getItem(`kaenpro_${session.username}_admin_users`);
-    if (savedUsers) {
-      try { setUsers(JSON.parse(savedUsers)); } catch { setUsers([]); }
-    } else {
-      setUsers([]);
-    }
+    // 6. Users are loaded directly from /api/org/users (never localStorage-only)
   }, [session]);
 
   // STORAGE UPDATE LISTENER (HMR/CROSS-DEVICE ACTION FEEDBACK)
@@ -248,9 +280,6 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
 
       const savedInvoices = localStorage.getItem(`kaenpro_${tenant}_admin_invoices`);
       if (savedInvoices) setInvoices(JSON.parse(savedInvoices));
-
-      const savedUsers = localStorage.getItem(`kaenpro_${tenant}_admin_users`);
-      if (savedUsers) setUsers(JSON.parse(savedUsers));
     };
     window.addEventListener('kaen_storage_updated', handleRemoteUpdate);
     return () => window.removeEventListener('kaen_storage_updated', handleRemoteUpdate);
@@ -258,33 +287,16 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
 
   const handleUnlockSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (password === 'enzo1234') {
+    if (session?.role === 'Dono' || session?.role === 'Gerente') {
       setIsUnlocked(true);
-      sessionStorage.setItem('kaen_admin_unlocked', 'true');
       setPinError('');
-      
-      // Log successful security unlock
-      if (session) {
-        // Log access in log file too
-        const currentLogs = JSON.parse(localStorage.getItem(`kaenpro_${session.username}_admin_logs`) || '[]');
-        const newLog: ActivityLog = {
-          id: Math.random().toString(36).substr(2, 9),
-          user: session.username,
-          device: navigator.userAgent.includes('Mobile') ? 'Dispositivo Móvel' : 'Computador Desktop',
-          action: 'Efetivou login com sucesso no painel de administração e segurança',
-          module: 'Segurança',
-          timestamp: new Date().toISOString()
-        };
-        const updated = [newLog, ...currentLogs];
-        updateEntity('admin_logs', updated);
-        setLogs(updated);
-      }
+      void loadServerUsers();
     } else {
-      setPinError('SENHA RESTRITA INCORRETA. CONTATO COM DESENVOLVEDOR EXIGIDO.');
+      setPinError('Acesso restrito aos perfis Dono ou Gerente desta oficina.');
     }
   };
 
-  // Securely trigger a dual-gate validation password popup
+  // Trigger confirmation modal for critical actions (server-enforced auth)
   const requestSecAuth = (
     title: string,
     actionType: typeof securityModal.actionType,
@@ -302,27 +314,27 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
     });
   };
 
-  const handleSecAuthConfirmSubmit = (e: React.FormEvent) => {
+  const handleSecAuthConfirmSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session) return;
 
-    if (secPassword !== 'enzo1234') {
-      setSecError('CHAVE DE SEGURANÇA INVÁLIDA.');
-      return;
-    }
-
-    // Auth succeeded! Execute specific action code safely.
     const { actionType, targetId, targetMeta } = securityModal;
     const currentLogs = JSON.parse(localStorage.getItem(`kaenpro_${session.username}_admin_logs`) || '[]');
 
     switch (actionType) {
       case 'DELETE_USER':
         if (targetId) {
-          const updatedUsers = users.filter(u => u.id !== targetId);
-          setUsers(updatedUsers);
-          updateEntity('admin_users', updatedUsers);
-          
-          // Log deletion
+          try {
+            await orgApiFetch(`/api/org/users/${encodeURIComponent(targetId)}`, {
+              method: 'DELETE'
+            });
+            await loadServerUsers();
+            setUserFeedback({ type: 'ok', text: 'Usuário removido do servidor com sucesso.' });
+          } catch (err: any) {
+            setSecError(err?.message || 'Erro ao excluir usuário no servidor.');
+            return;
+          }
+
           const auditLog: ActivityLog = {
             id: `audit-${Date.now()}`,
             user: session.username,
@@ -339,22 +351,28 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
 
       case 'BLOCK_USER':
         if (targetId) {
-          const updated = users.map(u => {
-            if (u.id === targetId) {
-              const nextStatus = u.status === 'ATIVO' ? 'BLOQUEADO' as const : 'ATIVO' as const;
-              return { ...u, status: nextStatus };
-            }
-            return u;
-          });
-          setUsers(updated);
-          updateEntity('admin_users', updated);
-          
-          // Log alteration
+          const targetUser = users.find((u) => u.id === targetId);
+          const nextActive = targetUser?.status !== 'ATIVO';
+          try {
+            await orgApiFetch(`/api/org/users/${encodeURIComponent(targetId)}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ active: nextActive })
+            });
+            await loadServerUsers();
+            setUserFeedback({
+              type: 'ok',
+              text: nextActive ? 'Usuário reativado com sucesso.' : 'Usuário bloqueado com sucesso.'
+            });
+          } catch (err: any) {
+            setSecError(err?.message || 'Erro ao alterar status do usuário no servidor.');
+            return;
+          }
+
           const auditLog: ActivityLog = {
             id: `audit-${Date.now()}`,
             user: session.username,
             device: 'Console Admin',
-            action: `ALTEROU STATUS DE USUÁRIO: ID ${targetId} - CONEXÃO BLOQUEADA/REATIVADA`,
+            action: `ALTEROU STATUS DE USUÁRIO: ID ${targetId} - ${nextActive ? 'REATIVADO' : 'BLOQUEADO'}`,
             module: 'Controle de Equipes',
             timestamp: new Date().toISOString()
           };
@@ -499,72 +517,99 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
     }
   };
 
-  // Create User submit handler
-  const handleCreateUserSubmit = (e: React.FormEvent) => {
+  // Create User submit handler — persists directly to backend /api/org/users (Supabase + scrypt)
+  const handleCreateUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newUser.name || !newUser.username || !newUser.password || !session) return;
+    if (!session) return;
+    setUserFeedback(null);
 
-    // Check conflict
-    const conflicts = users.some(u => u.username.toLowerCase() === newUser.username.toLowerCase());
-    if (conflicts) {
-      alert('ERRO: Nome de usuário indisponível no sistema.');
+    const cleanName = newUser.name.trim();
+    const cleanUsername = newUser.username.trim().toLowerCase().replace(/[^a-z0-9._\-]/g, '');
+    if (!cleanName || cleanUsername.length < 3) {
+      setUserFeedback({ type: 'err', text: 'Informe nome completo e login válido (mínimo 3 caracteres).' });
+      return;
+    }
+    if (!newUser.password || newUser.password.length < 8) {
+      setUserFeedback({ type: 'err', text: 'A senha inicial deve ter pelo menos 8 caracteres.' });
       return;
     }
 
-    const created: AppUser = {
-      id: `usr-${Date.now()}`,
-      name: newUser.name,
-      username: newUser.username.toLowerCase(),
-      role: newUser.role,
-      status: 'ATIVO',
-      lastLogin: 'Nunca logou',
-      deviceRegistered: newUser.deviceRegistered
-    };
-
-    const nextUsers = [...users, created];
-    setUsers(nextUsers);
-    updateEntity('admin_users', nextUsers);
-
-    // Also update general technical employees list to align workspaces perfectly
-    const teamDbStr = localStorage.getItem(`kaenpro_${session.username}_employees`) || '[]';
+    setSavingUser(true);
     try {
-      const teamDb = JSON.parse(teamDbStr);
-      const alignedEmployee = {
-        id: created.id,
-        name: created.name,
-        role: created.role === 'Funcionário' ? 'Mecânico' : created.role === 'Recepção' ? 'Recepção' : 'Dono',
-        shift: 'Diurno',
-        services: 0,
-        status: 'Ativo' as const,
-        createdAt: new Date().toISOString()
+      const res = await orgApiFetch<{
+        user: {
+          id: string;
+          name: string;
+          username: string;
+          role: AppUser['role'];
+          active: boolean;
+        };
+      }>('/api/org/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: cleanName,
+          username: cleanUsername,
+          role: newUser.role,
+          password: newUser.password
+        })
+      });
+
+      const created = res.user;
+      await loadServerUsers();
+
+      // Also align general technical employees list for OS assignment
+      const teamDbStr = localStorage.getItem(`kaenpro_${session.username}_employees`) || '[]';
+      try {
+        const teamDb = JSON.parse(teamDbStr);
+        const alignedEmployee = {
+          id: created.id,
+          name: created.name,
+          role: created.role === 'Funcionário' ? 'Mecânico' : created.role === 'Recepção' ? 'Recepção' : created.role,
+          shift: 'Diurno',
+          services: 0,
+          status: 'Ativo' as const,
+          createdAt: new Date().toISOString()
+        };
+        if (Array.isArray(teamDb) && !teamDb.some((emp: any) => emp?.id === created.id)) {
+          updateEntity('employees', [...teamDb, alignedEmployee]);
+        }
+      } catch (err) {
+        console.error('Failed to align account creation in employee team list', err);
+      }
+
+      setNewUser({
+        name: '',
+        username: '',
+        role: 'Funcionário',
+        password: '',
+        deviceRegistered: 'Smartphone (Android)'
+      });
+
+      const currentLogs = JSON.parse(localStorage.getItem(`kaenpro_${session.username}_admin_logs`) || '[]');
+      const auditLog: ActivityLog = {
+        id: `audit-${Date.now()}`,
+        user: session.username,
+        device: 'Console Admin',
+        action: `CRIOU NOVA CONTA DE ACESSO: ${created.name} (${created.role}) com login '${created.username}'`,
+        module: 'Controle de Equipes',
+        timestamp: new Date().toISOString()
       };
-      updateEntity('employees', [...teamDb, alignedEmployee]);
-    } catch (err) {
-      console.error('Failed to align account creation in employee team list', err);
+      const nextLogs = [auditLog, ...currentLogs];
+      updateEntity('admin_logs', nextLogs);
+      setLogs(nextLogs);
+
+      setUserFeedback({
+        type: 'ok',
+        text: `Usuário "${created.username}" criado no servidor e liberado para login.`
+      });
+    } catch (err: any) {
+      setUserFeedback({
+        type: 'err',
+        text: err?.message || 'Erro ao cadastrar usuário no servidor.'
+      });
+    } finally {
+      setSavingUser(false);
     }
-
-    // Reset user form
-    setNewUser({
-      name: '',
-      username: '',
-      role: 'Funcionário',
-      password: '',
-      deviceRegistered: 'Smartphone (Android)'
-    });
-
-    // Write operational audits
-    const currentLogs = JSON.parse(localStorage.getItem(`kaenpro_${session.username}_admin_logs`) || '[]');
-    const auditLog: ActivityLog = {
-      id: `audit-${Date.now()}`,
-      user: session.username,
-      device: 'Console Admin',
-      action: `CRIOU NOVA CONTA DE ACESSO: ${created.name} (${created.role}) com login '${created.username}'`,
-      module: 'Controle de Equipes',
-      timestamp: new Date().toISOString()
-    };
-    const nextLogs = [auditLog, ...currentLogs];
-    updateEntity('admin_logs', nextLogs);
-    setLogs(nextLogs);
   };
 
   // Real telemetry fault handler (no synthetic mock errors injected)
@@ -1023,6 +1068,23 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
               </div>
 
               <form onSubmit={handleCreateUserSubmit} className="space-y-6">
+                {userFeedback && (
+                  <div
+                    className={`p-3.5 rounded-2xl text-xs font-semibold flex items-start gap-2 border ${
+                      userFeedback.type === 'ok'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-red-500/10 border-red-500/30 text-red-300'
+                    }`}
+                  >
+                    {userFeedback.type === 'ok' ? (
+                      <CheckCircle size={15} className="shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                    )}
+                    <span>{userFeedback.text}</span>
+                  </div>
+                )}
+
                 {/* Colaborador Name */}
                 <div className="space-y-2">
                   <label className="text-[9px] font-black text-zinc-500 uppercase tracking-widest pl-1">Nome Completo</label>
@@ -1042,6 +1104,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
                   <input 
                     type="text" 
                     required
+                    minLength={3}
                     value={newUser.username}
                     onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
                     placeholder="Login do usuário (ex: roberto)"
@@ -1051,13 +1114,14 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
 
                 {/* Password input */}
                 <div className="space-y-2">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-widest pl-1">Chave Pessoal (Acesso Inicial)</label>
+                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-widest pl-1">Senha Inicial (mínimo 8 caracteres)</label>
                   <input 
                     type="password" 
                     required
+                    minLength={8}
                     value={newUser.password}
                     onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                    placeholder="••••••••"
+                    placeholder="Mínimo 8 caracteres"
                     className="w-full bg-black border border-white/5 rounded-2xl py-4 px-5 text-white outline-none focus:border-[#FF2D55]/60 text-xs shadow-inner"
                   />
                 </div>
@@ -1093,9 +1157,10 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
 
                 <button 
                   type="submit"
-                  className="w-full bg-[#FF2D55] text-white py-4.5 rounded-2xl font-black uppercase text-[10px] tracking-widest hover:bg-red-600 transition-colors shadow-lg active:scale-95 italic mt-4"
+                  disabled={savingUser}
+                  className="w-full bg-[#FF2D55] text-white py-4.5 rounded-2xl font-black uppercase text-[10px] tracking-widest hover:bg-red-600 transition-colors shadow-lg active:scale-95 italic mt-4 disabled:opacity-60"
                 >
-                  Confirmar Cadastro na Nuvem
+                  {savingUser ? 'Salvando no servidor...' : 'Confirmar Cadastro na Nuvem'}
                 </button>
               </form>
             </div>
@@ -1106,11 +1171,25 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
                 <div className="flex justify-between items-center mb-8">
                   <div>
                     <h3 className="text-lg font-black uppercase italic tracking-tighter">OPERADORES DO SISTEMA</h3>
-                    <p className="text-[9px] font-black text-zinc-650 tracking-widest mt-1">SESSÕES REGISTRADAS DE USOS NO WORKSPACE</p>
+                    <p className="text-[9px] font-black text-zinc-650 tracking-widest mt-1">CONTAS SALVAS NO SERVIDOR E SINCRONIZADAS</p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadServerUsers()}
+                    disabled={loadingUsers}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-900 border border-white/10 text-[10px] font-bold text-zinc-300 hover:text-white flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <RefreshCw size={12} className={loadingUsers ? 'animate-spin' : ''} />
+                    {loadingUsers ? 'Atualizando...' : 'Atualizar'}
+                  </button>
                 </div>
 
                 <div className="space-y-4 max-h-[480px] overflow-y-auto pr-1 no-scrollbar">
+                  {users.length === 0 && !loadingUsers && (
+                    <div className="p-8 rounded-2xl border border-dashed border-white/10 text-center text-xs text-zinc-500">
+                      Nenhum operador cadastrado no servidor ainda.
+                    </div>
+                  )}
                   {users.map(u => {
                     const isSelf = u.username === session?.username;
                     return (
@@ -1152,16 +1231,15 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
                           </span>
                           
                           <button
+                            type="button"
                             onClick={() => {
-                              const confirmReset = window.confirm(`Desvincular aparelhos de ${u.name}? No próximo acesso deste colaborador, a senha será exigida obrigatoriamente.`);
-                              if (confirmReset) {
-                                const updated = users.map(user => user.id === u.id ? { ...user, deviceRegistered: 'Nenhum dispositivo salvo' } : user);
-                                setUsers(updated);
-                                updateEntity('admin_users', updated);
-                              }
+                              setUserFeedback({
+                                type: 'ok',
+                                text: `O acesso de "${u.username}" exige autenticação por senha no servidor a cada nova sessão.`
+                              });
                             }}
                             className="p-3 bg-zinc-900 hover:bg-amber-500/10 text-zinc-500 hover:text-amber-400 border border-white/5 hover:border-amber-500/20 rounded-xl transition-all"
-                            title="Desvincular Dispositivos Salvos (Exige senha no próximo login)"
+                            title="Política de sessão: senha obrigatória no servidor"
                           >
                             <Smartphone size={14} />
                           </button>
@@ -1506,16 +1584,9 @@ const AdminPanel: React.FC<AdminPanelProps> = ({ session, syncData }) => {
               )}
 
               <div className="space-y-2">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-widest pl-1">Senha de Autorização Administrativa</label>
-                <input 
-                  type="password"
-                  required
-                  autoFocus
-                  value={secPassword}
-                  onChange={(e) => setSecPassword(e.target.value)}
-                  placeholder="Digite sua senha administrativa"
-                  className="w-full bg-black border border-white/5 rounded-2xl py-4 px-5 text-center text-white outline-none focus:border-red-500/50 text-xs font-black tracking-widest"
-                />
+                <p className="text-xs text-zinc-400 text-center leading-relaxed">
+                  Confirme para executar esta ação usando sua sessão autenticada de administrador da oficina.
+                </p>
               </div>
 
               <div className="flex gap-4">

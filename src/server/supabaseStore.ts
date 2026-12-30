@@ -18,8 +18,9 @@ let connected = false;
 let lastSyncedAt: string | null = null;
 let lastError: string | null = null;
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
-let syncInFlight = false;
+let activeDrainPromise: Promise<void> | null = null;
 let pendingSnapshot: SaasDatabase | null = null;
+let lastWriteError: string | null = null;
 
 function isPrivateOrLoopbackHost(hostname: string): boolean {
   const h = hostname.toLowerCase();
@@ -135,6 +136,7 @@ function safeIsoOrNull(val: unknown): string | null {
 export async function fetchSupabaseState(): Promise<{
   found: boolean;
   payload: Partial<SaasDatabase> | null;
+  updatedAt?: string | null;
   error?: string;
 }> {
   const cfg = getValidatedSupabaseConfig();
@@ -154,7 +156,8 @@ export async function fetchSupabaseState(): Promise<{
   try {
     const res = await fetch(endpoint, {
       method: 'GET',
-      headers: buildHeaders(cfg.serviceRoleKey)
+      headers: buildHeaders(cfg.serviceRoleKey),
+      cache: 'no-store'
     });
     if (!res.ok) {
       const detail = await extractPostgrestError(res);
@@ -168,14 +171,14 @@ export async function fetchSupabaseState(): Promise<{
       lastError = msg;
       return { found: false, payload: null, error: msg };
     }
-    const rows = (await res.json()) as Array<{ payload?: Partial<SaasDatabase> }>;
+    const rows = (await res.json()) as Array<{ payload?: Partial<SaasDatabase>; updated_at?: string }>;
     connected = true;
     lastError = null;
     if (!Array.isArray(rows) || rows.length === 0 || !rows[0]?.payload) {
-      return { found: false, payload: null };
+      return { found: false, payload: null, updatedAt: null };
     }
     hydratedFromSupabase = true;
-    return { found: true, payload: rows[0].payload };
+    return { found: true, payload: rows[0].payload, updatedAt: rows[0].updated_at || null };
   } catch (err: any) {
     const msg = err?.message || 'Falha de conexão com o Supabase.';
     connected = false;
@@ -244,7 +247,9 @@ async function flushSnapshotToSupabase(snapshot: SaasDatabase): Promise<boolean>
       body: JSON.stringify(orgRows)
     });
     if (!orgRes.ok) {
-      lastError = `Estado salvo, mas espelho de organizações retornou HTTP ${orgRes.status}.`;
+      const detail = await extractPostgrestError(orgRes);
+      lastError = `Estado salvo, mas espelho de organizações retornou HTTP ${orgRes.status}.${detail ? ` (${detail})` : ''}`;
+      lastWriteError = null;
       connected = true;
       lastSyncedAt = now;
       return true;
@@ -275,7 +280,9 @@ async function flushSnapshotToSupabase(snapshot: SaasDatabase): Promise<boolean>
       body: JSON.stringify(payRows)
     });
     if (!payRes.ok) {
-      lastError = `Estado salvo, mas espelho de pagamentos retornou HTTP ${payRes.status}.`;
+      const detail = await extractPostgrestError(payRes);
+      lastError = `Estado salvo, mas espelho de pagamentos retornou HTTP ${payRes.status}.${detail ? ` (${detail})` : ''}`;
+      lastWriteError = null;
       connected = true;
       lastSyncedAt = now;
       return true;
@@ -284,33 +291,61 @@ async function flushSnapshotToSupabase(snapshot: SaasDatabase): Promise<boolean>
 
   connected = true;
   lastError = null;
+  lastWriteError = null;
   lastSyncedAt = now;
   return true;
 }
 
-async function drainSyncQueue(): Promise<void> {
-  if (syncInFlight) return;
-  syncInFlight = true;
-  try {
-    while (pendingSnapshot) {
-      const next = pendingSnapshot;
-      pendingSnapshot = null;
-      await flushSnapshotToSupabase(next);
+async function drainSyncQueue(): Promise<boolean> {
+  if (activeDrainPromise) {
+    await activeDrainPromise;
+    if (!pendingSnapshot) {
+      return connected && !lastWriteError;
     }
-  } catch (err: any) {
-    connected = false;
-    lastError = err?.message || 'Erro ao sincronizar dados com o Supabase.';
-  } finally {
-    syncInFlight = false;
+    return drainSyncQueue();
   }
+
+  let allOk = true;
+  const run = (async () => {
+    try {
+      while (pendingSnapshot) {
+        const next = pendingSnapshot;
+        pendingSnapshot = null;
+        const ok = await flushSnapshotToSupabase(next);
+        if (!ok) {
+          allOk = false;
+          lastWriteError = lastError || 'Falha ao gravar no Supabase.';
+        } else {
+          lastWriteError = null;
+        }
+      }
+    } catch (err: any) {
+      allOk = false;
+      connected = false;
+      const msg = err?.message || 'Erro ao sincronizar dados com o Supabase.';
+      lastError = msg;
+      lastWriteError = msg;
+    } finally {
+      activeDrainPromise = null;
+    }
+  })();
+
+  activeDrainPromise = run;
+  await run;
+  if (pendingSnapshot) {
+    return drainSyncQueue();
+  }
+  return allOk && connected && !lastWriteError;
 }
 
 export async function syncSaasDbNow(db: SaasDatabase): Promise<boolean> {
   if (!getValidatedSupabaseConfig()) return false;
-  const snapshot = JSON.parse(JSON.stringify(db)) as SaasDatabase;
-  pendingSnapshot = snapshot;
-  await drainSyncQueue();
-  return connected && !lastError;
+  if (syncTimer) {
+    clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+  pendingSnapshot = JSON.parse(JSON.stringify(db)) as SaasDatabase;
+  return drainSyncQueue();
 }
 
 export async function flushSupabaseSyncNow(): Promise<boolean> {
@@ -319,8 +354,14 @@ export async function flushSupabaseSyncNow(): Promise<boolean> {
     clearTimeout(syncTimer);
     syncTimer = null;
   }
-  await drainSyncQueue();
-  return connected && !lastError;
+  if (!pendingSnapshot && !activeDrainPromise) {
+    return connected && !lastWriteError;
+  }
+  return drainSyncQueue();
+}
+
+export function hasPendingSupabaseWrite(): boolean {
+  return Boolean(pendingSnapshot || activeDrainPromise || syncTimer);
 }
 
 export function scheduleSupabaseSync(db: SaasDatabase): void {

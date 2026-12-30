@@ -25,6 +25,7 @@ import {
   ensureDefaultPlatformAdmin,
   ensureSaasDbReady,
   findPublicOrgBrandingBySlug,
+  flushCriticalDatabaseWrite,
   flushPendingDatabaseWrites,
   getActiveOrganizationIds,
   getAllOrgData,
@@ -305,6 +306,17 @@ app.get("/api/health", (req, res) => {
   res.json({ status: "ok", uptime: process.uptime(), timestamp: new Date().toISOString() });
 });
 
+// Ensure Supabase state is hydrated on every cold start / stale serverless container
+// before any authenticated or public API route reads or writes data.
+app.use("/api", async (_req, _res, next) => {
+  try {
+    await ensureSaasDbReady();
+  } catch (err: any) {
+    console.warn("[AUREVON API] Aviso na hidratação automática do banco:", err?.message || err);
+  }
+  next();
+});
+
 let pushDbCache: Record<string, any> | null = null;
 
 function readPushDb(): Record<string, any> {
@@ -393,7 +405,12 @@ const PASSWORDLESS_MODE =
   process.env.ALLOW_PASSWORDLESS_MODE === "true" &&
   process.env.DISABLE_PASSWORDLESS_MODE !== "true";
 
-app.get("/api/auth/status", (req, res) => {
+app.get("/api/auth/status", async (req, res) => {
+  try {
+    await ensureSaasDbReady();
+  } catch (err: any) {
+    console.warn("[AUREVON Auth] Aviso ao sincronizar banco em /api/auth/status:", err?.message || err);
+  }
   const slugParam = typeof req.query.slug === "string" ? req.query.slug.trim() : "";
   const orgBranding = slugParam ? findPublicOrgBrandingBySlug(slugParam) : null;
   res.json({
@@ -509,14 +526,21 @@ app.post("/api/auth/enter-platform-direct", (req, res) => {
   }
 });
 
-app.post("/api/auth/setup-platform-admin", (req, res) => {
+app.post("/api/auth/setup-platform-admin", async (req, res) => {
   try {
+    await ensureSaasDbReady({ forceRefresh: true });
     const { email, name, password } = req.body || {};
     const admin = setupFirstPlatformAdmin({
       email: String(email || ""),
       name: String(name || ""),
       password: String(password || "")
     });
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao salvar administrador no banco de dados: ${flushed.error || "verifique a conexão com o Supabase."}`
+      });
+    }
     const { token, payload } = issueSessionToken({
       scope: "platform",
       userId: admin.id,
@@ -545,8 +569,9 @@ app.post("/api/auth/setup-platform-admin", (req, res) => {
   }
 });
 
-app.post("/api/auth/login", (req, res) => {
+app.post("/api/auth/login", async (req, res) => {
   try {
+    await ensureSaasDbReady({ forceRefresh: true });
     const { mode = "workshop", orgSlug, username, email, password } = req.body || {};
     const cleanPassword = String(password || "");
     if (!cleanPassword) {
@@ -724,7 +749,7 @@ app.post("/api/auth/logout", (req: AuthenticatedRequest, res) => {
   res.json({ success: true, scope: scope || "all" });
 });
 
-app.post("/api/auth/change-password", authMw.requireOrgContext, (req: AuthenticatedRequest, res) => {
+app.post("/api/auth/change-password", authMw.requireOrgContext, async (req: AuthenticatedRequest, res) => {
   try {
     const { currentPassword, newPassword } = req.body || {};
     const ctx = req.auth!;
@@ -743,6 +768,24 @@ app.post("/api/auth/change-password", authMw.requireOrgContext, (req: Authentica
     user.updatedAt = new Date().toISOString();
     persistSaasDb();
 
+    recordAuditLog({
+      scope: "organization",
+      organizationId: ctx.organizationId,
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "PASSWORD_CHANGED",
+      target: user.username,
+      details: "Senha atualizada pelo próprio usuário."
+    });
+
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao persistir nova senha no banco de dados: ${flushed.error || "verifique a conexão com o Supabase."}`
+      });
+    }
+
     const { token } = issueSessionToken({
       scope: "organization",
       userId: user.id,
@@ -754,17 +797,6 @@ app.post("/api/auth/change-password", authMw.requireOrgContext, (req: Authentica
       mustResetPassword: false
     });
     setSessionCookie(req, res, token, "organization");
-
-    recordAuditLog({
-      scope: "organization",
-      organizationId: ctx.organizationId,
-      actorId: user.id,
-      actorName: user.name,
-      actorRole: user.role,
-      action: "PASSWORD_CHANGED",
-      target: user.username,
-      details: "Senha atualizada pelo próprio usuário."
-    });
 
     res.json({ success: true, token, user: sanitizeUser(user) });
   } catch (err: any) {
@@ -916,7 +948,7 @@ app.get("/api/org/users", authMw.requireOrgAdmin, (req: AuthenticatedRequest, re
   res.json(listOrgUsers(req.auth!.organizationId!));
 });
 
-app.post("/api/org/users", authMw.requireOrgAdmin, (req: AuthenticatedRequest, res) => {
+app.post("/api/org/users", authMw.requireOrgAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const orgId = req.auth!.organizationId!;
     const { username, name, email, phone, role, password } = req.body || {};
@@ -938,13 +970,19 @@ app.post("/api/org/users", authMw.requireOrgAdmin, (req: AuthenticatedRequest, r
       target: user.username,
       details: `Perfil: ${user.role}`
     });
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao salvar usuário no banco de dados: ${flushed.error || "verifique a conexão com o Supabase."}`
+      });
+    }
     res.status(201).json({ success: true, user });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao criar usuário." });
   }
 });
 
-app.patch("/api/org/users/:userId", authMw.requireOrgAdmin, (req: AuthenticatedRequest, res) => {
+app.patch("/api/org/users/:userId", authMw.requireOrgAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const orgId = req.auth!.organizationId!;
     const user = updateOrgUser(orgId, String(req.params.userId), req.body || {});
@@ -958,13 +996,19 @@ app.patch("/api/org/users/:userId", authMw.requireOrgAdmin, (req: AuthenticatedR
       target: user.username,
       details: `Ativo: ${user.active} | Perfil: ${user.role}`
     });
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao atualizar usuário no banco de dados: ${flushed.error || "verifique a conexão com o Supabase."}`
+      });
+    }
     res.json({ success: true, user });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao atualizar usuário." });
   }
 });
 
-app.delete("/api/org/users/:userId", authMw.requireOrgAdmin, (req: AuthenticatedRequest, res) => {
+app.delete("/api/org/users/:userId", authMw.requireOrgAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const orgId = req.auth!.organizationId!;
     deleteOrgUser(orgId, String(req.params.userId));
@@ -978,6 +1022,12 @@ app.delete("/api/org/users/:userId", authMw.requireOrgAdmin, (req: Authenticated
       target: String(req.params.userId),
       details: "Usuário removido da oficina."
     });
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao remover usuário no banco de dados: ${flushed.error || "verifique a conexão com o Supabase."}`
+      });
+    }
     res.json({ success: true });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao remover usuário." });
@@ -1167,7 +1217,7 @@ app.post("/api/platform/database-sync", authMw.requirePlatformAdmin, async (_req
   }
 });
 
-app.post("/api/platform/admin-account", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+app.post("/api/platform/admin-account", authMw.requirePlatformAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const { name, email, password } = req.body || {};
     const admin = upsertPlatformAdminAccount(
@@ -1178,6 +1228,12 @@ app.post("/api/platform/admin-account", authMw.requirePlatformAdmin, (req: Authe
       },
       { id: req.auth!.userId, name: req.auth!.username }
     );
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao salvar conta master no banco de dados: ${flushed.error || "verifique a conexão com o Supabase."}`
+      });
+    }
     const { token, payload } = issueSessionToken({
       scope: "platform",
       userId: admin.id,
@@ -1245,7 +1301,7 @@ app.get("/api/platform/organizations", authMw.requirePlatformAdmin, (_req, res) 
   res.json(getPlatformOverview().organizations);
 });
 
-app.post("/api/platform/organizations", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+app.post("/api/platform/organizations", authMw.requirePlatformAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const body = req.body || {};
     const result = createOrganization(
@@ -1300,26 +1356,38 @@ app.post("/api/platform/organizations", authMw.requirePlatformAdmin, (req: Authe
       },
       { id: req.auth!.userId, name: req.auth!.username }
     );
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Oficina criada localmente, mas falhou ao gravar no Supabase: ${flushed.error || "verifique as tabelas e a chave secreta do Supabase."}`
+      });
+    }
     res.status(201).json({ success: true, ...result });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao cadastrar oficina." });
   }
 });
 
-app.patch("/api/platform/organizations/:id", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+app.patch("/api/platform/organizations/:id", authMw.requirePlatformAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const updated = updateOrganization(
       String(req.params.id),
       req.body || {},
       { id: req.auth!.userId, name: req.auth!.username }
     );
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao salvar alteração da oficina no Supabase: ${flushed.error || "verifique a conexão com o banco."}`
+      });
+    }
     res.json({ success: true, organization: updated });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao atualizar oficina." });
   }
 });
 
-app.put("/api/platform/organizations/:id/settings", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+app.put("/api/platform/organizations/:id/settings", authMw.requirePlatformAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const orgId = String(req.params.id);
     const updated = updateOrganizationSettings(orgId, req.body || {});
@@ -1333,6 +1401,12 @@ app.put("/api/platform/organizations/:id/settings", authMw.requirePlatformAdmin,
       target: updated.displayName,
       details: "Identidade visual e dados empresariais atualizados pelo painel AUREVON."
     });
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao salvar configurações da oficina no Supabase: ${flushed.error || "verifique a conexão com o banco."}`
+      });
+    }
     broadcastToOrg(orgId, { key: "__org_settings__", value: updated });
     res.json({ success: true, settings: updated });
   } catch (err: any) {
@@ -1442,7 +1516,7 @@ app.patch("/api/platform/organizations/:id/onboarding", authMw.requirePlatformAd
   }
 });
 
-app.post("/api/platform/organizations/:id/reset-owner-password", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+app.post("/api/platform/organizations/:id/reset-owner-password", authMw.requirePlatformAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const body = req.body || {};
     const user = resetOwnerPassword(
@@ -1451,6 +1525,12 @@ app.post("/api/platform/organizations/:id/reset-owner-password", authMw.requireP
       { id: req.auth!.userId, name: req.auth!.username },
       body.username ? String(body.username) : undefined
     );
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao salvar nova senha no Supabase: ${flushed.error || "verifique a conexão com o banco."}`
+      });
+    }
     res.json({ success: true, user });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao redefinir senha." });
@@ -1461,7 +1541,7 @@ app.get("/api/platform/organizations/:id/users", authMw.requirePlatformAdmin, (r
   res.json(listOrgUsers(String(req.params.id)));
 });
 
-app.post("/api/platform/organizations/:id/users", authMw.requirePlatformAdmin, (req: AuthenticatedRequest, res) => {
+app.post("/api/platform/organizations/:id/users", authMw.requirePlatformAdmin, async (req: AuthenticatedRequest, res) => {
   try {
     const orgId = String(req.params.id);
     const { username, name, email, phone, role, password } = req.body || {};
@@ -1483,6 +1563,12 @@ app.post("/api/platform/organizations/:id/users", authMw.requirePlatformAdmin, (
       target: user.username,
       details: `Perfil: ${user.role}`
     });
+    const flushed = await flushCriticalDatabaseWrite();
+    if (!flushed.ok) {
+      return res.status(503).json({
+        error: `Falha ao salvar usuário no Supabase: ${flushed.error || "verifique a conexão com o banco."}`
+      });
+    }
     res.status(201).json({ success: true, user });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || "Erro ao cadastrar usuário na oficina." });

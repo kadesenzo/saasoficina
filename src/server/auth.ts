@@ -11,9 +11,20 @@ const DEFAULT_SESSION_TTL_SEC = 60 * 60 * 12; // 12 hours
 let cachedSecret: string | null = null;
 function getSessionSecret(): string {
   if (cachedSecret) return cachedSecret;
-  const fromEnv = (process.env.SESSION_SECRET || '').trim();
+  const fromEnv = (process.env.SESSION_SECRET || '').trim().replace(/^["']|["']$/g, '').trim();
   if (fromEnv.length >= 16) {
     cachedSecret = fromEnv;
+    return cachedSecret;
+  }
+  const serverKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim().replace(/^["']|["']$/g, '').trim();
+  if (serverKey.length >= 24) {
+    cachedSecret = crypto
+      .createHmac('sha256', serverKey)
+      .update('aurevon-auto-session-signing-key-v1')
+      .digest('hex');
+    console.warn(
+      '[AUREVON Auth] SESSION_SECRET não definido; derivando chave de sessão estável a partir da credencial do servidor. Recomenda-se definir SESSION_SECRET explicitamente em produção.'
+    );
     return cachedSecret;
   }
   cachedSecret = crypto.randomBytes(32).toString('hex');

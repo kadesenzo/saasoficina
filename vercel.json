@@ -4,7 +4,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-            "includeFiles": "{dist/server.cjs,aurevon_saas_db.json,kaen_db.json,supabase/schema.sql}"
+      "includeFiles": "{dist/server.cjs,aurevon_saas_db.json,kaen_db.json,supabase/schema.sql}"
     }
   },
   "rewrites": [
